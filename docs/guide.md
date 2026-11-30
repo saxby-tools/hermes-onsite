@@ -80,36 +80,45 @@ each a name with its value beside it: "Runs on", "laptop
 (you@laptop.example)". "State", "connected (42 ms)". "Folder",
 "/home/you/work/app". "Why", "the folder is on its disk". Below
 that is a list of two machines, each with a green dot. The first is
-"laptop (you@laptop.example)", with a button beside it, "New
-session". The second is "server (Hermes server)", marked "default",
-with no button. Then a hint, "Move this session with /onsite <target>."
+"laptop (you@laptop.example)". Under it is a bar of two buttons,
+"New session" and "Open project". The second is "server (Hermes
+server)", marked "default", with no buttons. Then a hint, "Move this
+session with /onsite <target>."
 Last, "Proposed commands", which says "Nothing is waiting. Commands
 the agent proposes show up here."
 
 <!-- /onsite:screen -->
 
-### 2. Click New session
+### 2. Click Open project
 
-Click **New session** beside your computer. A new chat opens. It
-starts in your home folder on that computer, and it is named for
-that folder and the computer, such as "you on laptop". From here on,
-what Hermes does in that chat happens on that computer.
+Click **Open project** under your computer. A list of the folders in
+your home folder there opens in the pane.
 
-Only a computer Hermes reaches over the network has the button. A
+- Click a folder to go into it.
+- Click **Up** to go back out.
+- Tick **Show hidden folders** to see the ones whose names start
+  with a dot.
+
+When the line at the top names your project's folder, click **Open
+this folder**. A new chat opens in it. It is named for the folder
+and the computer, such as "app on laptop". From here on, what Hermes
+does in that chat happens in that folder, on that computer.
+
+The folder is also added to the app's own project list, under its
+name. Next time you can pick it there.
+
+Only a computer Hermes reaches over the network has the buttons. A
 chat on the server itself starts the way it did before onsite.
 
-### 3. Pick your project folder
+### 3. Or start in your home folder
 
-Change the chat's folder the way you always do in the app. The app's
-own folder picker now opens on your computer's files, starting in
-your home folder there. Pick your project. The app's file tree shows
-that folder's real files.
+Click **New session** under your computer for a chat in your home
+folder there, named such as "you on laptop". It is the quick way in
+when the work is not in one project.
 
-If the app shows no "Change working directory" for that chat, use
-its project list. The first New session added your computer there,
-under its name. Pick it, then start a new chat in it. That chat has
-the folder menu. The app hides the menu on a saved chat when the
-server is not its main connection.
+To move a chat you already have, start a new one with Open project.
+The app has a "Change working directory" item, and it hides it on
+most chats that reach a server over the network.
 
 <!-- onsite:notice -->
 
@@ -118,10 +127,10 @@ copy them. A file you save there is saved on your computer.
 
 <!-- /onsite:notice -->
 
-Your computer's folders sit a few levels down in the picker, under
-a folder named for the computer. Go up past your home folder and you
-see the rest of its disk. Above the folder named for the computer
-are the server's own folders, which are not your computer's.
+The list under Open project shows each folder by its path on your
+computer. Go up past your home folder and you see the rest of its
+disk. The app's own pickers show the same folders a few levels down,
+under a folder named for the computer.
 
 ## See where Hermes is working
 
@@ -211,11 +220,9 @@ a click on Run: the Run button now reads "Sent".
 
 <!-- /onsite:screen -->
 
-- **Run** asks Hermes to run it. The button changes to "Sent". If the
-  command is risky, Hermes still asks you first. Run needs one
-  setting on the server. Without it the button is greyed out, and a
-  line under the command starts "Run is off for this profile." See
-  the table under [If something goes wrong](#if-something-goes-wrong).
+- **Run** asks Hermes to run it. Your click sends the request as a
+  message from you, and the button changes to "Sent". If the command
+  is risky, Hermes still asks you first. Run needs nothing set up.
 - **Copy** puts the command on your clipboard. The button reads
   "Copied" for a moment.
 
@@ -372,7 +379,9 @@ is greyed out. Tick "Make it the default" on another computer first.
 | A line under a machine in the pane that says it "cannot be mounted" or "could not be mounted", with a reason | The server could not show that computer's files. | Read the reason. If it names a line to run, such as one that installs `sshfs`, the person who runs your server runs it there. If it says the place is "inside the Hermes home", that person names a `mount` folder for the computer, as [A target's files on the host](../README.md#a-targets-files-on-the-host) says. Then open the pane again. |
 | A line under a machine that says it "is not answering. It may be asleep." | The computer did not answer. | Wake it and click New session again. |
 | An empty file tree, or the app says the chat's folder is gone | The computer is asleep or off the network, or the server restarted. | Wake the computer. The files come back by themselves within a few seconds. Rest the pointer on the chip: a line that starts "Files:" says why if they do not. |
-| A greyed-out Run button and "Run is off for this profile.", or after `/run 1`: "This client does not let a plugin hand the agent a message." | The server has not allowed onsite to put a message into a chat. | Ask Hermes in your own words to run the command, or use Copy. To fix it for good, see step 3 of [Set up](../README.md#set-up). |
+| After `/run 1`: "This client does not let a plugin hand the agent a message." | A typed `/run` needs a setting on the server that the Run button does not. | Click Run on the card. Or ask Hermes in your own words to run the command. To make `/run` work, see step 3 of [Set up](../README.md#set-up). |
+| A greyed-out Run button and "Run is off for this profile." | The onsite on the server is older than the one in your app. | Ask the person who runs your server to update it: `hermes plugins update onsite`. Until then, use Copy, or ask Hermes in your own words. |
+| Under Open project: "could not be read", with a reason | Your account on that computer may not open the folder. | Go Up and pick another folder. |
 | "Could not reach the chat box. Type /run 3." | The Run button could not type for you. | Type `/run 3` in the chat yourself. |
 | No Onsite entry in Settings | Your version of the app cannot show a plugin's settings page. | Use the commands in the [README](../README.md#set-up). |
 
@@ -394,11 +403,13 @@ checked in the real app yet.
 
 <!-- onsite:notice {"kind": "untested"} -->
 
-The cards with Run and Copy, the New session button and the Machines
-page have been used inside the real Hermes Desktop app, on a test rig
-with a scripted model in place of a real one. So have the chip, the
-pane and the app's file tree on a computer's files. The app's own
-folder picker has not been seen on those files.
+The cards with Run and Copy, the New session and Open project
+buttons and the Machines page have been used inside the real Hermes
+Desktop app, on a test rig with a scripted model in place of a real
+one. So have the chip, the pane and the app's file tree on a
+computer's files. The app's own folder picker has not been seen on
+those files. Open project has not yet been used by a person on their
+own computer.
 
 Hermes' yes-or-no question has been answered in the real app, on the
 same rig. A "no" left the folder where it was, and a "yes" removed
