@@ -164,3 +164,32 @@ The record already holds the source with its `#subdir` and the exact
 revision. Treating a record whose source names a subfolder as a git
 install would fix the label.
 
+### A plugin cannot open the app's folder picker
+
+The desktop app has a picker for a folder on the backend, behind
+"Open folder as project" and "Change working directory"
+(`right-sidebar/files/remote-picker.tsx`). A plugin cannot open it.
+`workspace.openFolder` is not in `PLUGIN_APP_ACTIONS`, and the SDK's
+own `ctx.files.requestFolder` picks on the computer the app runs on,
+not on the backend, and grants the plugin the folder.
+
+A plugin that starts a session in a folder the backend can see has
+to draw a folder list of its own, a second one beside the app's.
+
+Asked for: an SDK call that opens the app's backend picker at a
+folder the plugin names and returns the path picked, with no grant.
+Or `workspace.openFolder` with a start folder, so the app's own
+"Open folder as project" can begin somewhere useful.
+
+### A plugin's REST call cannot name a profile
+
+`ctx.rest` sends a request to the profile the app is on
+(`api/plugins.ts`, `profileScoped()`). The app's own settings pages
+have an "Applies to" row and name the profile on each request. A
+plugin's settings page cannot do the same inside the SDK: the only
+door that takes a profile is the raw `window.hermesDesktop.api`,
+which catalog rule 8 warns about.
+
+Asked for: a `profile` option on `ctx.rest`, limited to the
+plugin's own namespace as the call already is.
+
