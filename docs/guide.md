@@ -295,20 +295,43 @@ Cancel.
 ### Give the server a key
 
 The server logs in to your computer with a key, not a password. If
-nobody has set one up, the page can.
+nobody has set one up, the page can make one. You then add its
+public half to your own computer, by hand.
 
 1. In the form, click **Make a key on the server**. A box appears
-   with one long line in it.
+   with one long line that starts with "ssh-ed25519". That is the
+   public half of the key. It is not a secret.
 2. Click **Copy**.
-3. On your own computer, open a terminal. Paste the line and press
-   Enter. It prints nothing.
+3. On the computer you are adding, open a terminal and run the line
+   for its system, below.
 4. Back in the app, click **Test connection**.
 
-The line adds one entry to a file on your computer,
-`~/.ssh/authorized_keys`. That entry lets the server's new key log
-in as you. The secret half of the key stays on the server. To take
-the access back, delete that entry: it is the line that ends in
-"onsite-" and the name you gave the computer.
+On a Mac, with the app open on that same Mac:
+
+```bash
+mkdir -p ~/.ssh && chmod 700 ~/.ssh && { echo; pbpaste; } >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys
+```
+
+On Linux, or when the app is open on a different computer:
+
+```bash
+mkdir -p ~/.ssh && chmod 700 ~/.ssh && { echo; cat; } >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys
+```
+
+The second one waits. Paste the key, press Enter, then hold Ctrl and
+press D.
+
+Either line adds the key as a new entry in a file on your computer,
+`~/.ssh/authorized_keys`. That entry lets the server's key log in as
+you. The secret half stays on the server. To take the access back,
+open that file and delete the entry that ends in "onsite-" and the
+name you gave the computer.
+
+The app shows the key and not these lines. Hermes will not install a
+plugin that carries a command for adding keys to an account, because
+a plugin that did could let its author in. So the lines are here,
+where you can read them before you type them. "Show me the steps" in
+the app opens this page.
 
 ### Test, then save
 
@@ -319,7 +342,8 @@ you typed it and saves nothing. You get one of these answers:
 - "No connection:" and a reason. Check the address and the user name,
   and that the computer is awake. If the reason says "Permission
   denied", your computer has not let the server's key in: do the
-  four steps above, or ask the person who runs your server.
+  steps under "Give the server a key", or ask the person who runs
+  your server.
 - A red line under a field. Fix that field.
 
 When you save your first computer, the page tells you two more
