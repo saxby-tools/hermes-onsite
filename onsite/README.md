@@ -65,7 +65,8 @@ to the agent. The fourth should show each computer as `up`.
 In Hermes Desktop the first two need no command and no way in to the
 server. Open Settings, Plugins, Onsite and click "Add a machine". If
 the server has no key your computer accepts, "Make a key on the
-server" makes one and shows one line to run on your own computer.
+server" makes one and shows its public half, for you to add to your
+own computer. "Show me the steps" opens the guide's page on it.
 Saving the first machine turns onsite on.
 
 To start work, open a folder on your computer. Use one that exists
