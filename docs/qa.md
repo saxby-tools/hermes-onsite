@@ -317,8 +317,11 @@ On the laptop, in the desktop app, connected to the gateway.
       empty.
 - [ ] Still in that form, click "Make a key on the server". The key
       field fills with a path under `plugin-data/onsite/keys/` and a
-      box shows one line with Copy. Do NOT save: click Cancel. Your
-      working key is untouched. Journey 15 walks the key for real.
+      box shows a line that starts with "ssh-ed25519", with Copy and
+      "Show me the steps". The second opens the guide in your
+      browser, at "Give the server a key". Do NOT save: click
+      Cancel. Your working key is untouched. Journey 15 walks the
+      key for real.
 - [ ] Add a machine named `spare` of the kind "The machine Hermes
       runs on" and save. It appears in the list. Remove it. It is
       gone, and gone from the profile's `config.yaml`.
@@ -516,13 +519,17 @@ Run these from a clone of the repository, on the host. The rig uses a
 profile named `buster` unless you pass `--profile`, and needs Docker
 and `HERMES_HOME`, as in journey 11.
 
-- [ ] Unit tests: 554 pass and one is skipped.
+- [ ] Unit tests: 553 pass and one is skipped. One of them runs
+      Hermes' own install scan on the plugin and wants the verdict
+      "safe", the only one that installs with no question. It
+      borrows the scanner from the same Hermes checkout the desktop
+      tests use, and is skipped without one.
 
 ```bash
 uv run --no-project --with pytest --with pillow --with cryptography python -m pytest -q
 ```
 
-- [ ] Desktop tests: 94 pass and none is skipped. They borrow React
+- [ ] Desktop tests: 95 pass and none is skipped. They borrow React
       from a Hermes checkout at `~/.hermes/hermes-agent`, or the
       folder named in `HERMES_SRC`. Without one they are skipped, not
       failed.
@@ -565,13 +572,14 @@ hermes -p blank plugins install https://github.com/saxby-tools/hermes-onsite/tre
       The box "Make it the default" is empty, and a line under it
       says the Hermes server is added as the default.
 - [ ] Fill in the address and the account. Click "Make a key on the
-      server". A box shows one line and a Copy button.
+      server". A box shows the key's public half and a Copy button.
 - [ ] Click "Test connection" before doing anything else. It says
       "Permission denied" in red, and that the machine has not let
       the key in yet.
-- [ ] Copy the line. Run it in a terminal on the laptop, as the
-      account you named. Click "Test connection" again. It says
-      "Connected in" some milliseconds, in green.
+- [ ] Click Copy, then "Show me the steps". On the laptop, as the
+      account you named, run the guide's line for its system. Click
+      "Test connection" again. It says "Connected in" some
+      milliseconds, in green.
 - [ ] Click Save. A green line says the machine was saved, that
       "server" was added as the default, and that onsite is now on
       for this profile. The list shows both, and the box reads
@@ -585,9 +593,10 @@ hermes -p blank plugins install https://github.com/saxby-tools/hermes-onsite/tre
       "New session" beside `laptop`. Ask for `pwd`. It prints your
       home folder on the laptop.
 - [ ] Back in Settings, remove `laptop`. A line says its key was
-      deleted from the server and names the line to delete on the
-      laptop. Both key files are gone from the server. Delete that
-      line from `~/.ssh/authorized_keys` on the laptop.
+      deleted from the server and that the entry ending in
+      `onsite-laptop` can go from the laptop too. Both key files are
+      gone from the server. Delete that entry from
+      `~/.ssh/authorized_keys` on the laptop.
 - [ ] A profile whose `terminal.backend` is something else, such as
       `docker`, is not switched by a save. The box names that
       backend and has a "Turn on" button. "Turn off" afterwards
