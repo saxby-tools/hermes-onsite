@@ -179,6 +179,7 @@ async function loadPlugin(require, host) {
     '@hermes/plugin-sdk': [
       'export const host = globalThis.__ONSITE_TEST_HOST__',
       "export const cn = (...parts) => parts.filter(Boolean).join(' ')",
+      'export const Codicon = globalThis.__ONSITE_TEST_CODICON__',
       ''
     ].join('\n'),
     react: [
@@ -879,6 +880,36 @@ const SITE_FOLDER = {
   folders: []
 }
 
+const WORK_FOLDER = {
+  ok: true,
+  target: 'laptop',
+  cwd: `${MOUNT}/home/dev/work`,
+  path: '/home/dev/work',
+  parent: '/home/dev',
+  more: false,
+  folders: [{ name: 'api', path: '/home/dev/work/api' }]
+}
+
+const API_FOLDER = {
+  ok: true,
+  target: 'laptop',
+  cwd: `${MOUNT}/home/dev/work/api`,
+  path: '/home/dev/work/api',
+  parent: '/home/dev/work',
+  more: false,
+  folders: [{ name: '.git', path: '/home/dev/work/api/.git' }]
+}
+
+const USERS_FOLDER = {
+  ok: true,
+  target: 'laptop',
+  cwd: `${MOUNT}/home`,
+  path: '/home',
+  parent: '/',
+  more: false,
+  folders: [{ name: 'dev', path: '/home/dev' }]
+}
+
 const ROOT_FOLDER = {
   ok: true,
   target: 'laptop',
@@ -893,7 +924,9 @@ const PLACES = {
   '': HOME_FOLDERS,
   '/home/dev': HOME_FOLDERS,
   '/home/dev/site': SITE_FOLDER,
-  '/home': { ...ROOT_FOLDER, cwd: `${MOUNT}/home`, path: '/home', parent: '/' },
+  '/home/dev/work': WORK_FOLDER,
+  '/home/dev/work/api': API_FOLDER,
+  '/home': USERS_FOLDER,
   '/': ROOT_FOLDER
 }
 
@@ -917,37 +950,163 @@ function listed(box) {
   return [...box.querySelectorAll('[data-onsite-folder]')].map(row => row.textContent)
 }
 
-test('Open project lists the folders where a login lands', { skip: SKIP }, async () => {
+function folderRow(box, folder) {
+  return box.querySelector(`[data-onsite-folder="${folder}"]`)
+}
+
+function notes(box) {
+  return [...box.querySelectorAll('[data-onsite-folder-note]')].map(row => row.textContent)
+}
+
+function pickedPath(box) {
+  return box.querySelector('[data-onsite-chooser-path]').textContent
+}
+
+test('Open project shows the folders where a login lands, as a tree', { skip: SKIP }, async () => {
   const { box, made } = await openChooser()
 
   assert.deepEqual(browsed(made), [{ target: 'laptop', path: '' }])
-  assert.equal(box.querySelector('[data-onsite-chooser-path]').textContent, '/home/dev')
+  assert.equal(box.querySelector('[data-onsite-chooser-top]').textContent, 'dev')
+  assert.equal(pickedPath(box), '/home/dev', 'the top folder is the pick until another is')
   assert.deepEqual(listed(box), ['site', 'work'])
 })
 
-test('hidden folders are listed when asked for', { skip: SKIP }, async () => {
+test('the tree is drawn with the Files pane\'s own icons and sizes', { skip: SKIP }, async () => {
   const { box, click } = await openChooser()
-  const tick = box.querySelector('[data-onsite-folders-hidden]')
 
-  assert.match(tick.parentElement.textContent, /Show hidden folders \(1\)/)
+  await click(folderRow(box, '/home/dev/work'))
 
-  await click(tick)
+  const closed = folderRow(box, '/home/dev/site')
+  const opened = folderRow(box, '/home/dev/work')
+
+  assert.ok(closed.querySelector('i.codicon.codicon-folder'))
+  assert.ok(opened.querySelector('i.codicon.codicon-folder-opened'))
+  assert.equal(closed.querySelector('i').style.fontSize, '0.875rem')
+  assert.match(closed.className, /row-hover/)
+  assert.match(closed.className, /leading-\(--file-tree-row-height\)/)
+  assert.equal(closed.style.height, 'var(--file-tree-row-height, 1.375rem)')
+  assert.equal(closed.style.paddingLeft, '17px')
+})
+
+test('the tree uses the app\'s icon component when the app has one', { skip: SKIP }, async () => {
+  const asked = []
+
+  globalThis.__ONSITE_TEST_CODICON__ = props => {
+    asked.push(props.name)
+
+    return null
+  }
+
+  try {
+    const { box } = await openChooser()
+
+    assert.ok(asked.includes('folder'))
+    assert.equal(box.querySelector('i.codicon'), null, 'no icon drawn by hand')
+  } finally {
+    delete globalThis.__ONSITE_TEST_CODICON__
+  }
+})
+
+test('the tree paints no colour of its own', () => {
+  const source = fs.readFileSync(PLUGIN_PATH, 'utf8')
+  const start = source.indexOf('const TREE_ROW_CLASS')
+  const end = source.indexOf('const TREE_ROW_HEIGHT')
+  const classes = source.slice(start, end)
+
+  assert.ok(classes.length > 500, 'the class names were found')
+  assert.doesNotMatch(classes, /#[0-9a-f]{3,6}\b|rgb\(|hsl\(/i)
+})
+
+test('hidden folders show when the eye is clicked', { skip: SKIP }, async () => {
+  const { box, click } = await openChooser()
+  const eye = box.querySelector('[data-onsite-folders-hidden]')
+
+  assert.equal(eye.title, 'Show hidden folders (1)')
+  assert.equal(eye.getAttribute('aria-pressed'), 'false')
+  assert.ok(eye.querySelector('.codicon-eye-closed'))
+
+  await click(eye)
 
   assert.deepEqual(listed(box), ['.cache', 'site', 'work'])
+  assert.equal(eye.title, 'Hide hidden folders')
+  assert.equal(eye.getAttribute('aria-pressed'), 'true')
 })
 
-test('a click on a folder goes into it, and Up comes back out', { skip: SKIP }, async () => {
+test('a click on a folder picks it and opens it in place', { skip: SKIP }, async () => {
   const { box, click, made } = await openChooser()
 
-  await click(box.querySelector('[data-onsite-folder="/home/dev/site"]'))
+  await click(folderRow(box, '/home/dev/work'))
 
-  assert.equal(box.querySelector('[data-onsite-chooser-path]').textContent, '/home/dev/site')
-  assert.ok(box.querySelector('[data-onsite-folders-empty]'))
+  assert.deepEqual(browsed(made).map(body => body.path), ['', '/home/dev/work'])
+  assert.deepEqual(listed(box), ['site', 'work', 'api'])
+  assert.equal(pickedPath(box), '/home/dev/work')
+  assert.equal(folderRow(box, '/home/dev/work').getAttribute('aria-expanded'), 'true')
+  assert.equal(folderRow(box, '/home/dev/work').getAttribute('aria-current'), 'true')
+  assert.equal(folderRow(box, '/home/dev/work/api').style.paddingLeft, '27px')
+})
 
-  await click(box.querySelector('[data-onsite-chooser-up]'))
+test('a click on the picked folder closes it, and it is not read again', { skip: SKIP }, async () => {
+  const { box, click, made } = await openChooser()
 
-  assert.deepEqual(browsed(made).map(body => body.path), ['', '/home/dev/site', '/home/dev'])
+  await click(folderRow(box, '/home/dev/work'))
+  await click(folderRow(box, '/home/dev/work'))
+
   assert.deepEqual(listed(box), ['site', 'work'])
+  assert.equal(pickedPath(box), '/home/dev/work', 'it stays the pick')
+
+  await click(folderRow(box, '/home/dev/work'))
+
+  assert.deepEqual(listed(box), ['site', 'work', 'api'])
+  assert.deepEqual(browsed(made).map(body => body.path), ['', '/home/dev/work'])
+})
+
+test('picking another folder leaves the open ones open', { skip: SKIP }, async () => {
+  const { box, click } = await openChooser()
+
+  await click(folderRow(box, '/home/dev/work'))
+  await click(folderRow(box, '/home/dev/site'))
+
+  assert.deepEqual(listed(box), ['site', 'work', 'api'])
+  assert.equal(pickedPath(box), '/home/dev/site')
+  assert.equal(folderRow(box, '/home/dev/work').getAttribute('aria-current'), null)
+})
+
+test('a folder with nothing to show says which kind of nothing', { skip: SKIP }, async () => {
+  const { box, click } = await openChooser()
+
+  await click(folderRow(box, '/home/dev/site'))
+
+  assert.deepEqual(notes(box), ['No folders in here.'])
+
+  await click(folderRow(box, '/home/dev/work'))
+  await click(folderRow(box, '/home/dev/work/api'))
+
+  assert.deepEqual(notes(box), ['No folders in here.', 'Only hidden folders in here.'])
+})
+
+test('a click on the name above the tree picks the top folder again', { skip: SKIP }, async () => {
+  const { box, click } = await openChooser()
+
+  await click(folderRow(box, '/home/dev/site'))
+  await click(box.querySelector('[data-onsite-chooser-top]'))
+
+  assert.equal(pickedPath(box), '/home/dev')
+  assert.equal(folderRow(box, '/home/dev/site').getAttribute('aria-current'), null)
+})
+
+test('Up puts the folder above on top and keeps what was open', { skip: SKIP }, async () => {
+  const { box, click, made } = await openChooser()
+  const up = box.querySelector('[data-onsite-chooser-up]')
+
+  assert.equal(up.title, 'Up to /home')
+
+  await click(folderRow(box, '/home/dev/work'))
+  await click(up)
+
+  assert.deepEqual(browsed(made).map(body => body.path), ['', '/home/dev/work', '/home'])
+  assert.equal(box.querySelector('[data-onsite-chooser-top]').textContent, 'home')
+  assert.deepEqual(listed(box), ['dev', 'site', 'work', 'api'])
+  assert.equal(pickedPath(box), '/home/dev/work', 'the pick is kept')
 })
 
 test('Up stops at the top of the disk', { skip: SKIP }, async () => {
@@ -956,14 +1115,14 @@ test('Up stops at the top of the disk', { skip: SKIP }, async () => {
   await click(box.querySelector('[data-onsite-chooser-up]'))
   await click(box.querySelector('[data-onsite-chooser-up]'))
 
-  assert.equal(box.querySelector('[data-onsite-chooser-path]').textContent, '/')
+  assert.equal(box.querySelector('[data-onsite-chooser-top]').textContent, '/')
   assert.equal(box.querySelector('[data-onsite-chooser-up]').disabled, true)
 })
 
-test('Open this folder opens it as a project named after the folder', { skip: SKIP }, async () => {
+test('Open as project opens the picked folder, named after it', { skip: SKIP }, async () => {
   const { box, calls, click } = await openChooser()
 
-  await click(box.querySelector('[data-onsite-folder="/home/dev/site"]'))
+  await click(folderRow(box, '/home/dev/site'))
   await click(box.querySelector('[data-onsite-chooser-open]'))
 
   const cwd = `${MOUNT}/home/dev/site`
@@ -977,10 +1136,22 @@ test('Open this folder opens it as a project named after the folder', { skip: SK
     ['session.title', { session_id: 'runtime-new', title: 'site on laptop' }]
   ])
   assert.deepEqual(calls.opened, [['stored-new', { expectHistory: false }]])
-  assert.equal(box.querySelector('[data-onsite-chooser]'), null, 'the list closes')
+  assert.equal(box.querySelector('[data-onsite-chooser]'), null, 'the tree closes')
 })
 
-test('Cancel closes the folder list and opens nothing', { skip: SKIP }, async () => {
+test('with no folder clicked, Open as project opens the top folder', { skip: SKIP }, async () => {
+  const { box, calls, click } = await openChooser()
+
+  await click(box.querySelector('[data-onsite-chooser-open]'))
+
+  const cwd = `${MOUNT}/home/dev`
+
+  assert.deepEqual(projectCalls(calls), [
+    ['projects.create', { name: 'dev', folders: [cwd], primary_path: cwd, use: true }]
+  ])
+})
+
+test('Cancel closes the tree and opens nothing', { skip: SKIP }, async () => {
   const { box, calls, click } = await openChooser()
 
   await click(box.querySelector('[data-onsite-chooser-cancel]'))
@@ -989,7 +1160,7 @@ test('Cancel closes the folder list and opens nothing', { skip: SKIP }, async ()
   assert.deepEqual(calls.opened, [])
 })
 
-test('a folder that cannot be read says why and keeps the last list', { skip: SKIP }, async () => {
+test('a folder that cannot be read says why and cannot be opened', { skip: SKIP }, async () => {
   const { box, click } = await openChooser(body => {
     if (body.path === '/home/dev/site') {
       return { ok: false, error: '/home/dev/site on laptop could not be read: Permission denied' }
@@ -998,11 +1169,42 @@ test('a folder that cannot be read says why and keeps the last list', { skip: SK
     return PLACES[body.path]
   })
 
-  await click(box.querySelector('[data-onsite-folder="/home/dev/site"]'))
+  await click(folderRow(box, '/home/dev/site'))
 
   assert.match(box.querySelector('[data-onsite-chooser] [role="alert"]').textContent, /Permission denied/)
-  assert.equal(box.querySelector('[data-onsite-chooser-path]').textContent, '/home/dev')
-  assert.deepEqual(listed(box), ['site', 'work'])
+  assert.deepEqual(notes(box), ['Could not be read'])
+  assert.ok(box.querySelector('[data-onsite-folder-note] .codicon-warning'))
+  assert.equal(box.querySelector('[data-onsite-chooser-open]').disabled, true)
+  assert.deepEqual(listed(box), ['site', 'work'], 'the rest of the tree stays')
+
+  await click(folderRow(box, '/home/dev/work'))
+
+  assert.equal(box.querySelector('[data-onsite-chooser] [role="alert"]'), null)
+  assert.equal(box.querySelector('[data-onsite-chooser-open]').disabled, false)
+})
+
+test('a folder still being read cannot be opened yet', { skip: SKIP }, async () => {
+  let answer = () => {}
+
+  const { box, click, settle } = await openChooser(body => {
+    if (body.path === '/home/dev/site') {
+      return new Promise(resolve => {
+        answer = () => resolve(SITE_FOLDER)
+      })
+    }
+
+    return PLACES[body.path]
+  })
+
+  await click(folderRow(box, '/home/dev/site'))
+
+  assert.deepEqual(notes(box), ['Loading…'])
+  assert.equal(box.querySelector('[data-onsite-chooser-open]').disabled, true)
+
+  await settle(answer)
+
+  assert.deepEqual(notes(box), ['No folders in here.'])
+  assert.equal(box.querySelector('[data-onsite-chooser-open]').disabled, false)
 })
 
 test('an older host that cannot list folders says to update it', { skip: SKIP }, async () => {
@@ -1014,6 +1216,7 @@ test('an older host that cannot list folders says to update it', { skip: SKIP },
 
   assert.match(alert.textContent, /hermes plugins update onsite/)
   assert.equal(made.box.querySelector('[data-onsite-chooser-open]').disabled, true)
+  assert.deepEqual(notes(made.box), [])
 })
 
 test('a folder list cut short says so', { skip: SKIP }, async () => {

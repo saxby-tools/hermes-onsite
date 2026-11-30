@@ -254,12 +254,79 @@ const DEFAULT_TAG_CLASS = 'shrink-0 whitespace-nowrap'
 // in a file manager.
 const HIDDEN_MARK = '.'
 
-const FOLDER_LIST_CLASS =
-  'flex max-h-48 flex-col overflow-y-auto rounded border ' +
-  'border-(--ui-border)'
-const FOLDER_ROW_CLASS =
-  'shrink-0 truncate px-2 py-0.5 text-left ' +
-  'hover:bg-(--chrome-action-hover) disabled:opacity-50'
+// The folder tree is drawn with the parts of the app's own Files
+// pane: its icon component, its class names and its colours. The app
+// gives a plugin no tree to embed, so these are copied from
+//   apps/desktop/src/app/right-sidebar/files/tree.tsx
+//   apps/desktop/src/app/shell/sidebar-label.tsx
+// in Hermes 0.23.2. Every colour is one of the app's own variables,
+// so a theme changes the tree as it changes the Files pane. If the
+// app renames a class, the tree loses that bit of polish and still
+// works: the sizes that must hold are set by style below.
+const TREE_ROW_CLASS =
+  'row-hover flex w-full shrink-0 select-none items-center gap-1 ' +
+  'border border-transparent px-3 text-left text-xs font-normal ' +
+  'leading-(--file-tree-row-height) text-(--ui-text-secondary) ' +
+  'hover:text-foreground'
+const TREE_ROW_PICKED_CLASS =
+  'bg-(--ui-row-active-background) text-foreground'
+const TREE_NOTE_CLASS =
+  'flex w-full shrink-0 select-none items-center gap-1 border ' +
+  'border-transparent px-3 text-xs font-normal italic ' +
+  'leading-(--file-tree-row-height) text-muted-foreground/70'
+const TREE_ICON_CLASS =
+  'flex w-3.5 shrink-0 items-center justify-center ' +
+  'text-(--ui-text-tertiary)'
+const TREE_NAME_CLASS = 'min-w-0 flex-1 truncate'
+
+const TREE_HEAD_CLASS = 'flex h-7 shrink-0 items-center gap-0.5 px-2.5'
+const TREE_LABEL_CLASS =
+  'flex min-w-0 flex-1 items-center gap-2 pl-2 text-left ' +
+  'text-[0.64rem] font-semibold uppercase tracking-[0.16em] ' +
+  'text-(--theme-primary)'
+const TREE_LABEL_DOT_CLASS =
+  'dither inline-block size-2 shrink-0 rounded-[1px]'
+const TREE_LABEL_TEXT_CLASS = 'min-w-0 truncate leading-none'
+const TREE_ACTION_CLASS =
+  'inline-flex size-6 shrink-0 items-center justify-center ' +
+  'rounded-[4px] text-(--ui-text-secondary) ' +
+  'hover:bg-(--chrome-action-hover) hover:text-(--ui-text-primary) ' +
+  'disabled:pointer-events-none disabled:opacity-40'
+const TREE_ACTION_ON_CLASS = 'text-(--ui-text-primary)'
+const TREE_PATH_CLASS = 'min-w-0 break-all text-xs text-muted-foreground'
+
+// The Files pane's own sizes: a row's height, how far a level steps
+// in, and where the first level starts.
+const TREE_ROW_HEIGHT = 'var(--file-tree-row-height, 1.375rem)'
+const TREE_INDENT_PX = 10
+const TREE_INSET_PX = 17
+const TREE_ICON_SIZE = '0.875rem'
+const TREE_NOTE_ICON_SIZE = '0.75rem'
+const TREE_ACTION_ICON_SIZE = '0.8125rem'
+
+// The pane has a margin of its own (the p-3 in PANE_CLASS). The tree
+// runs through it to both edges, as the Files pane's rows do.
+const TREE_BLEED_STYLE = { marginLeft: '-0.75rem', marginRight: '-0.75rem' }
+// A long tree scrolls inside half the window's height, so the buttons
+// under it stay in reach.
+const TREE_SCROLL_STYLE = { maxHeight: '50vh', overflowY: 'auto' }
+
+const ICON_FOLDER = 'folder'
+const ICON_FOLDER_OPEN = 'folder-opened'
+const ICON_LOADING = 'loading'
+const ICON_PROBLEM = 'warning'
+const ICON_UP = 'arrow-up'
+const ICON_HIDDEN_SHOWN = 'eye'
+const ICON_HIDDEN_KEPT = 'eye-closed'
+
+const NOTE_LOADING = 'Loading…'
+const NOTE_UNREADABLE = 'Could not be read'
+const NOTE_EMPTY = 'No folders in here.'
+const NOTE_ONLY_HIDDEN = 'Only hidden folders in here.'
+const NOTE_MORE =
+  'This folder holds more than are listed. Open a folder that is ' +
+  'not here by its path, in the command palette.'
+const BROWSE_FAILED = 'That folder could not be read.'
 
 const TONE_UP = 'up'
 const TONE_DOWN = 'down'
@@ -1454,65 +1521,266 @@ function describeBrowseError(error) {
   return describeError(error)
 }
 
-function FolderRow({ folder, busy, onPick }) {
-  return jsx('button', {
+// One folder's answer from the host, or why there is none. It never
+// throws, so the tree can keep a failure beside the folder it is
+// about.
+async function readFolder(target, path) {
+  try {
+    const answer = await send('/browse', { target, path })
+
+    if (answer?.ok) {
+      return { place: answer }
+    }
+
+    return { error: answer?.error || BROWSE_FAILED }
+  } catch (error) {
+    return { error: describeBrowseError(error) }
+  }
+}
+
+// A row of the tree that is not a folder: it says a folder is being
+// read, could not be read, or has nothing to show.
+function noteRow(key, depth, text, icon = '') {
+  return { key, depth, text, icon, note: true }
+}
+
+// Lays the open part of the tree out as flat rows, top to bottom.
+//
+// `view` is what the tree holds: each folder's answer by its path,
+// which folders are open, and whether hidden ones show. `out` takes
+// the rows, the count of folders kept hidden, and whether any list
+// was cut short.
+function addFolderRows(path, depth, view, out) {
+  const node = view.nodes[path]
+
+  if (!node || node.loading) {
+    out.rows.push(
+      noteRow(`${path}:loading`, depth, NOTE_LOADING, ICON_LOADING)
+    )
+
+    return
+  }
+
+  if (node.error) {
+    out.rows.push(
+      noteRow(`${path}:error`, depth, NOTE_UNREADABLE, ICON_PROBLEM)
+    )
+
+    return
+  }
+
+  const folders = Array.isArray(node.folders) ? node.folders : []
+  const shown = view.showHidden
+    ? folders
+    : folders.filter(folder => !isHidden(folder))
+
+  out.hidden += folders.length - shown.length
+
+  if (node.more) {
+    out.more = true
+  }
+
+  if (folders.length === 0) {
+    out.rows.push(noteRow(`${path}:empty`, depth, NOTE_EMPTY))
+
+    return
+  }
+
+  if (shown.length === 0) {
+    out.rows.push(noteRow(`${path}:empty`, depth, NOTE_ONLY_HIDDEN))
+
+    return
+  }
+
+  for (const folder of shown) {
+    const isOpen = Boolean(view.open[folder.path])
+
+    out.rows.push({ key: folder.path, depth, folder, isOpen })
+
+    if (isOpen) {
+      addFolderRows(folder.path, depth + 1, view, out)
+    }
+  }
+}
+
+// One of the app's own icons. The app's component is used when it
+// has one. An app without it gets the same element by hand, which
+// the app's icon font still draws.
+function Icon({ name, size, spinning = false }) {
+  if (typeof sdk.Codicon === 'function') {
+    return jsx(sdk.Codicon, { name, size, spinning })
+  }
+
+  return jsx('i', {
+    'aria-hidden': true,
+    className: joinClasses(
+      'codicon',
+      `codicon-${name}`,
+      spinning && 'codicon-modifier-spin'
+    ),
+    style: { fontSize: size }
+  })
+}
+
+function rowStyle(depth) {
+  return {
+    height: TREE_ROW_HEIGHT,
+    paddingLeft: `${TREE_INSET_PX + depth * TREE_INDENT_PX}px`
+  }
+}
+
+// The icon column is kept when a note has no icon, so its words line
+// up with the folder names around it.
+function TreeNote({ item }) {
+  return jsxs('div', {
+    className: TREE_NOTE_CLASS,
+    style: rowStyle(item.depth),
+    'data-onsite-folder-note': true,
+    children: [
+      jsx('span', {
+        className: TREE_ICON_CLASS,
+        'aria-hidden': true,
+        children: item.icon
+          ? jsx(Icon, {
+              name: item.icon,
+              size: TREE_NOTE_ICON_SIZE,
+              spinning: item.icon === ICON_LOADING
+            })
+          : null
+      }),
+      jsx('span', { className: TREE_NAME_CLASS, children: item.text })
+    ]
+  })
+}
+
+// As in the Files pane there is no arrow beside a folder: the open
+// or closed folder icon says which it is.
+function TreeFolder({ item, picked, busy, onPick }) {
+  const { folder, depth, isOpen } = item
+  const isPicked = folder.path === picked
+
+  return jsxs('button', {
     type: 'button',
-    className: FOLDER_ROW_CLASS,
+    className: joinClasses(
+      TREE_ROW_CLASS,
+      isPicked && TREE_ROW_PICKED_CLASS
+    ),
+    style: rowStyle(depth),
     'data-onsite-folder': folder.path,
+    'aria-expanded': isOpen,
+    'aria-current': isPicked ? 'true' : undefined,
     disabled: busy,
     title: folder.path,
     onClick: () => onPick(folder.path),
-    children: folder.name
-  })
-}
-
-function FolderList({ place, shown, busy, onPick }) {
-  if (shown.length === 0) {
-    return jsx('div', {
-      className: TEXT_MUTED,
-      'data-onsite-folders-empty': true,
-      children: 'No folders in here.'
-    })
-  }
-
-  return jsxs('div', {
-    className: 'flex flex-col gap-1',
     children: [
-      jsx('div', {
-        className: FOLDER_LIST_CLASS,
-        'data-onsite-folders': true,
-        children: shown.map(folder =>
-          jsx(FolderRow, { folder, busy, onPick }, folder.path)
-        )
+      jsx('span', {
+        className: TREE_ICON_CLASS,
+        'aria-hidden': true,
+        children: jsx(Icon, {
+          name: isOpen ? ICON_FOLDER_OPEN : ICON_FOLDER,
+          size: TREE_ICON_SIZE
+        })
       }),
-      place.more
-        ? jsx('div', {
-            className: joinClasses(TEXT_SMALL, TEXT_MUTED),
-            children:
-              'This folder holds more than are listed. Open a folder ' +
-              'that is not here by its path, in the command palette.'
-          })
-        : null
+      jsx('span', { className: TREE_NAME_CLASS, children: folder.name })
     ]
   })
 }
 
-function HiddenBox({ count, checked, onChange }) {
+// A small button with only an icon, as in the Files pane's header.
+// Its words are its tooltip and its name for a screen reader.
+function TreeAction({ icon, label, mark, pressed, disabled, onClick }) {
+  return jsx('button', {
+    type: 'button',
+    className: joinClasses(
+      TREE_ACTION_CLASS,
+      pressed && TREE_ACTION_ON_CLASS
+    ),
+    title: label,
+    'aria-label': label,
+    'aria-pressed': pressed,
+    [mark]: true,
+    disabled,
+    onClick,
+    children: jsx(Icon, { name: icon, size: TREE_ACTION_ICON_SIZE })
+  })
+}
+
+function hiddenLabel(count, showHidden) {
+  if (showHidden) {
+    return 'Hide hidden folders'
+  }
+
   if (count === 0) {
-    return null
+    return 'Show hidden folders'
   }
 
-  return jsxs('label', {
-    className: joinClasses('flex items-center gap-1.5', TEXT_MUTED),
+  return `Show hidden folders (${count})`
+}
+
+// The line above the tree, drawn as the Files pane draws its own: the
+// name of the folder at the top, then the buttons. A click on the
+// name picks that folder itself.
+function TreeHead({
+  place,
+  hidden,
+  showHidden,
+  stuck,
+  onPickTop,
+  onShowHidden,
+  onUp
+}) {
+  return jsxs('div', {
+    className: TREE_HEAD_CLASS,
     children: [
-      jsx('input', {
-        type: 'checkbox',
-        checked,
-        'data-onsite-folders-hidden': true,
-        onChange: event => onChange(event.target.checked)
+      jsxs('button', {
+        type: 'button',
+        className: TREE_LABEL_CLASS,
+        'data-onsite-chooser-top': true,
+        disabled: stuck || !place,
+        title: place ? `Pick ${place.path}` : undefined,
+        onClick: onPickTop,
+        children: [
+          jsx('span', {
+            className: TREE_LABEL_DOT_CLASS,
+            'aria-hidden': true
+          }),
+          jsx('span', {
+            className: TREE_LABEL_TEXT_CLASS,
+            children: place ? folderName(place.path) : NOTE_LOADING
+          })
+        ]
       }),
-      `Show hidden folders (${count})`
+      jsx(TreeAction, {
+        icon: showHidden ? ICON_HIDDEN_SHOWN : ICON_HIDDEN_KEPT,
+        label: hiddenLabel(hidden, showHidden),
+        mark: 'data-onsite-folders-hidden',
+        pressed: showHidden,
+        disabled: !place,
+        onClick: () => onShowHidden(!showHidden)
+      }),
+      jsx(TreeAction, {
+        icon: ICON_UP,
+        label: place?.parent ? `Up to ${place.parent}` : 'Up',
+        mark: 'data-onsite-chooser-up',
+        disabled: stuck || !place?.parent,
+        onClick: onUp
+      })
     ]
+  })
+}
+
+function TreeRows({ rows, picked, busy, onPick }) {
+  return jsx('div', {
+    className: 'flex flex-col',
+    style: TREE_SCROLL_STYLE,
+    'data-onsite-folders': true,
+    children: rows.map(item => {
+      if (item.note) {
+        return jsx(TreeNote, { item }, item.key)
+      }
+
+      return jsx(TreeFolder, { item, picked, busy, onPick }, item.key)
+    })
   })
 }
 
@@ -1521,80 +1789,139 @@ function HiddenBox({ count, checked, onChange }) {
 // The app has a picker of its own, behind "Open folder as project".
 // A plugin cannot open it: the app keeps that action off the list a
 // plugin may run, and its picker starts in the server's home folder,
-// many folders from the machine's disk. So this lists the folders
-// itself, read on the host through the same mount the app's file
-// tree reads. It shows the paths as they are on the machine, not as
-// the server mounted them. It picks a folder and does nothing else.
+// many folders from the machine's disk. The app's Files pane is not
+// one of the parts it lends a plugin either. So this is a tree of our
+// own, read on the host through the same mount the Files pane reads,
+// and drawn with the Files pane's parts. It shows the paths as they
+// are on the machine, not as the server mounted them. It picks a
+// folder and does nothing else.
 function FolderChooser({ row, busy, onOpen, onClose }) {
-  const [place, setPlace] = useState(null)
-  const [loading, setLoading] = useState(true)
+  const [nodes, setNodes] = useState({})
+  const [open, setOpen] = useState({})
+  const [top, setTop] = useState('')
+  const [picked, setPicked] = useState('')
+  const [reading, setReading] = useState(true)
   const [message, setMessage] = useState('')
   const [showHidden, setShowHidden] = useState(false)
 
-  const load = async path => {
-    setLoading(true)
+  const keep = (path, node) => {
+    setNodes(before => ({ ...before, [path]: node }))
+  }
+
+  // Puts a folder at the top of the tree: the start folder at first,
+  // and the folder above it on Up. The folder picked stays picked.
+  const showTop = async path => {
+    setReading(true)
     setMessage('')
 
-    try {
-      const answer = await send('/browse', { target: row.name, path })
+    const { place, error } = await readFolder(row.name, path)
 
-      if (answer?.ok) {
-        setPlace(answer)
-      } else {
-        setMessage(answer?.error || 'That folder could not be read.')
-      }
-    } catch (error) {
-      setMessage(describeBrowseError(error))
+    if (place) {
+      keep(place.path, place)
+      setTop(place.path)
+      setPicked(before => before || place.path)
+    } else {
+      setMessage(error)
     }
 
-    setLoading(false)
+    setReading(false)
+  }
+
+  const readInto = async path => {
+    keep(path, { loading: true })
+
+    const { place, error } = await readFolder(row.name, path)
+
+    keep(path, place || { error })
+  }
+
+  // A first click on a folder picks it and opens it. A click on the
+  // folder already picked closes it, or opens it again.
+  const pick = path => {
+    const willOpen = path === picked ? !open[path] : true
+
+    setPicked(path)
+    setOpen(before => ({ ...before, [path]: willOpen }))
+
+    if (!willOpen) {
+      return
+    }
+
+    if (nodes[path]?.loading) {
+      return
+    }
+
+    if (nodes[path]?.folders) {
+      return
+    }
+
+    readInto(path)
+  }
+
+  // The folder that was at the top stays open under the one above.
+  const goUp = () => {
+    setOpen(before => ({ ...before, [top]: true }))
+    showTop(nodes[top].parent)
   }
 
   useEffect(() => {
-    load('')
+    showTop('')
   }, [row.name])
 
-  const folders = Array.isArray(place?.folders) ? place.folders : []
-  const hidden = folders.filter(isHidden)
-  const shown = showHidden ? folders : folders.filter(f => !isHidden(f))
-  const stuck = busy || loading
+  const out = { rows: [], hidden: 0, more: false }
+
+  if (top) {
+    addFolderRows(top, 0, { nodes, open, showHidden }, out)
+  }
+
+  if (!top && reading) {
+    out.rows.push(noteRow('first', 0, NOTE_LOADING, ICON_LOADING))
+  }
+
+  const place = top ? nodes[top] : null
+  const choice = nodes[picked]
+  const stuck = busy || reading
+  const problem = message || choice?.error || ''
 
   return jsxs('div', {
     className: 'flex flex-col gap-1.5',
     'data-onsite-chooser': row.name,
     children: [
       jsxs('div', {
-        className: 'flex items-start gap-1.5',
+        style: TREE_BLEED_STYLE,
         children: [
-          jsx('code', {
-            className: 'min-w-0 flex-1 break-all',
-            'data-onsite-chooser-path': true,
-            children: place ? place.path : 'Reading…'
+          jsx(TreeHead, {
+            place,
+            hidden: out.hidden,
+            showHidden,
+            stuck,
+            onPickTop: () => setPicked(top),
+            onShowHidden: setShowHidden,
+            onUp: goUp
           }),
-          jsx('button', {
-            type: 'button',
-            className: joinClasses(BUTTON_CLASS, 'shrink-0'),
-            'data-onsite-chooser-up': true,
-            disabled: stuck || !place?.parent,
-            onClick: () => load(place.parent),
-            children: 'Up'
-          })
+          jsx(TreeRows, { rows: out.rows, picked, busy: stuck, onPick: pick })
         ]
       }),
-      place
-        ? jsx(FolderList, { place, shown, busy: stuck, onPick: load })
+      out.more
+        ? jsx('div', {
+            className: joinClasses(TEXT_SMALL, TEXT_MUTED),
+            children: NOTE_MORE
+          })
         : null,
-      jsx(HiddenBox, {
-        count: hidden.length,
-        checked: showHidden,
-        onChange: setShowHidden
-      }),
-      message
+      problem
         ? jsx('div', {
             className: 'whitespace-pre-wrap',
             style: { color: ERROR_COLOR },
             role: 'alert',
-            children: message
+            children: problem
+          })
+        : null,
+      picked
+        ? jsx('div', {
+            className: TREE_PATH_CLASS,
+            'data-onsite-chooser-path': true,
+            title: 'The folder that will be opened',
+            children: picked
           })
         : null,
       jsxs('div', {
@@ -1604,9 +1931,9 @@ function FolderChooser({ row, busy, onOpen, onClose }) {
             type: 'button',
             className: BUTTON_CLASS,
             'data-onsite-chooser-open': true,
-            disabled: stuck || !place,
-            onClick: () => onOpen(place),
-            children: busy ? 'Opening…' : 'Open this folder'
+            disabled: stuck || !choice?.cwd,
+            onClick: () => onOpen(choice),
+            children: busy ? 'Opening…' : 'Open as project'
           }),
           jsx('button', {
             type: 'button',
