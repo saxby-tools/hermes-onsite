@@ -299,10 +299,11 @@ installed and enabled first, by whoever runs the host.
    reaches it at, and the account to log in as.
 3. If the host has no key your computer accepts, click **Make a key
    on the server**. The host makes a key pair in its own files. The
-   private half never leaves it. The page shows one line.
-4. Run that line once in a terminal on your own computer, as the
-   account you named. It adds the public half to that account's
-   `~/.ssh/authorized_keys`.
+   private half never leaves it. The page shows the public half.
+4. Add the public half to the account you named, on your own
+   computer. It is one line in a terminal there. The page's "Show
+   me the steps" opens it:
+   [Give the server a key](docs/guide.md#give-the-server-a-key).
 5. Click **Test connection**. It should read "Connected".
 6. Click **Save**.
 
@@ -320,9 +321,14 @@ Saving the first machine does two more things, and the page says so:
 
 A made key is a file under `plugin-data/onsite/keys/` in the
 profile's Hermes home, named for the machine. Removing the machine
-on the page deletes it. The line it added on your computer ends in
-`onsite-` and the machine's name; delete that line too when you no
-longer want the host to log in.
+on the page deletes it. The entry you added on your computer ends in
+`onsite-` and the machine's name; delete it too when you no longer
+want the host to log in.
+
+The plugin holds no command that adds a key anywhere, and it never
+writes to a target's keys. Hermes scans a plugin before it installs
+it and refuses one that carries such a command, with no override.
+That is why the line is in the guide and not on the page.
 
 Step 3 below, for the Run button, still takes a command on the
 host.
@@ -331,8 +337,8 @@ host.
 
 This page has been walked in the real app, version 0.23.2, on a
 test rig: a blank profile on Hermes' own Docker image, a container
-standing in for the laptop, and the line run by hand in that
-container. It has not been walked by a person on their own computer,
+standing in for the laptop, and the guide's Linux line run by hand
+in that container. The guide's Mac line has not been run. It has not been walked by a person on their own computer,
 and not on Hermes Desktop 0.23.4. The profile row uses the app's own
 door to its server, which is not part of the plugin SDK. If a later
 app takes that door away, the row gives way to a line that names the
