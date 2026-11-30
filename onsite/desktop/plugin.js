@@ -77,8 +77,10 @@ const ALL_PROFILES_KEY = 'hermes.desktop.showAllProfiles'
 // The name Hermes gives the profile that has no name of its own.
 const DEFAULT_PROFILE = 'default'
 
-// Shown on a proposed command when the host will not let `/run` hand
-// it to the agent. The command is the one the README gives.
+// Shown on a proposed command when an older host will not let `/run`
+// hand it to the agent. A host that gives the app the words for Run
+// needs no such leave, and never shows this. The command is the one
+// the README gives.
 const RUN_OFF_NOTE =
   'Run is off for this profile. Ask Hermes to run it, or copy it. ' +
   'To turn Run on, on the host: hermes config set ' +
@@ -226,6 +228,38 @@ const KEY_GUIDE_URL =
   'https://saxby-tools.github.io/hermes-onsite/docs/guide/' +
   '#give-the-server-a-key'
 const PANE_WIDTH = '280px'
+
+// The two buttons under a machine, joined into one bar. The shape is
+// set by style and not by class: a class the app does not use itself
+// has no styles here, and a bar that fell apart would be two buttons
+// of odd sizes.
+const GROUP_STYLE = { display: 'grid', gridTemplateColumns: '1fr 1fr' }
+const GROUP_FIRST_STYLE = {
+  borderTopRightRadius: 0,
+  borderBottomRightRadius: 0
+}
+const GROUP_LAST_STYLE = {
+  borderTopLeftRadius: 0,
+  borderBottomLeftRadius: 0,
+  borderLeftWidth: 0
+}
+
+// A dot on the text's baseline reads as low. This lifts it to the
+// middle of the small letters.
+const DOT_NUDGE_STYLE = { transform: 'translateY(-1px)' }
+
+const DEFAULT_TAG_CLASS = 'shrink-0 whitespace-nowrap'
+
+// A folder whose name starts with this is hidden until asked for, as
+// in a file manager.
+const HIDDEN_MARK = '.'
+
+const FOLDER_LIST_CLASS =
+  'flex max-h-48 flex-col overflow-y-auto rounded border ' +
+  'border-(--ui-border)'
+const FOLDER_ROW_CLASS =
+  'shrink-0 truncate px-2 py-0.5 text-left ' +
+  'hover:bg-(--chrome-action-hover) disabled:opacity-50'
 
 const TONE_UP = 'up'
 const TONE_DOWN = 'down'
@@ -625,10 +659,66 @@ async function copyText(text) {
   return false
 }
 
-// Sends `/run N` as if the user typed it. The agent then runs the
-// command through the terminal tool, so Hermes' approval prompt
-// still applies. Nothing is executed from here.
-function runProposal(number, sessionId) {
+// Every name the app has for the session a command was proposed in.
+// A card knows its own session. The pane goes by the focused one.
+function runSessionIds(sessionId) {
+  const ids = sessionIds()
+
+  if (typeof sessionId !== 'string') {
+    return ids
+  }
+
+  if (sessionId === '') {
+    return ids
+  }
+
+  return [sessionId, ...ids.filter(id => id !== sessionId)]
+}
+
+// The words that ask the agent to run a proposed command, from the
+// host. An older host has no route for them, and says so with
+// `older`. A host that knows no such command says why in `error`.
+async function askRunWords(number, ids) {
+  try {
+    const answer = await post('/run/request', { number, session_ids: ids })
+
+    if (!answer?.ok) {
+      return { error: answer?.error || `Type /run ${number} in the chat.` }
+    }
+
+    return { text: answer.text }
+  } catch (error) {
+    if (isMissingPlugin(error)) {
+      return { older: true }
+    }
+
+    return { error: describeError(error) }
+  }
+}
+
+// Tells the host a command was sent, so its card reads "Sent" after
+// a reload. A miss here costs only that, so it is not reported.
+async function rememberSent(number, ids) {
+  try {
+    await post('/run/sent', { number, session_ids: ids })
+  } catch (error) {
+    logProblem('could not record that a command was sent', error)
+  }
+
+  refresh()
+}
+
+// Asks the agent to run a proposed command, as the person's own
+// message, sent through the app's chat box. The agent then runs it
+// with the terminal tool, so Hermes' approval prompt still applies.
+// Nothing is executed from here.
+//
+// The words come from the host. Because the person's click sends
+// them, the plugin puts nothing into the chat by itself, and Hermes'
+// leave for a plugin that does (`allow_gateway_injection`) is not
+// needed. An older host has no words to give. `/run N` is sent then,
+// as before, and that one does need the leave.
+async function runProposal(number, sessionId) {
   const submit = sdk.host?.composer?.submit
 
   if (typeof submit !== 'function') {
@@ -637,12 +727,26 @@ function runProposal(number, sessionId) {
     return false
   }
 
-  const sent = submit(sessionId ?? null, `/run ${number}`)
+  const ids = runSessionIds(sessionId)
+  const words = await askRunWords(number, ids)
+
+  if (words.error) {
+    notify('error', words.error)
+
+    return false
+  }
+
+  const text = words.older ? `/run ${number}` : words.text
+  const sent = submit(sessionId ?? null, text)
 
   if (!sent) {
     notify('error', `Could not reach the chat box. Type /run ${number}.`)
 
     return false
+  }
+
+  if (!words.older) {
+    rememberSent(number, ids)
   }
 
   return true
@@ -746,27 +850,39 @@ function CopyButton({ text }) {
 // for a command that had already been handed over.
 function RunButton({ number, sessionId, off, wasSent }) {
   const [clicked, setClicked] = useState(false)
+  const [busy, setBusy] = useState(false)
   const sent = clicked || wasSent
 
-  const onClick = () => {
-    if (runProposal(number, sessionId)) {
+  const onClick = async () => {
+    setBusy(true)
+
+    if (await runProposal(number, sessionId)) {
       setClicked(true)
     }
+
+    setBusy(false)
   }
 
   return jsx('button', {
     className: BUTTON_CLASS,
     'data-action': 'run',
-    disabled: sent || off,
+    disabled: sent || off || busy,
     onClick,
     type: 'button',
     children: sent ? 'Sent' : 'Run'
   })
 }
 
-// The host says whether `/run` may hand a command to the agent. An
-// older host says nothing, and Run then works as it always did.
+// Run is off only on a host that can do no better than `/run`, and
+// that says `/run` may not hand a command to the agent. A host that
+// gives the app the words for Run says so, and Run is then never off.
+// A host older than both says nothing, and Run works as it always
+// did.
 function runIsOff(status) {
+  if (status?.run_from_app === true) {
+    return false
+  }
+
   return status?.run_allowed === false
 }
 
@@ -1098,7 +1214,10 @@ function canStartSessions() {
 // so asking every time is safe: the first project keeps its name. A
 // project is a convenience. An older Hermes has none, and a refusal
 // here must not stop the session from opening, so it is not reported.
-async function fileUnderProjects(name, cwd) {
+//
+// `use` makes a new project the one the app is in, as the app's own
+// "Open folder as project" does.
+async function fileUnderProjects(name, cwd, use = false) {
   if (typeof sdk.host?.request !== 'function') {
     return
   }
@@ -1111,6 +1230,11 @@ async function fileUnderProjects(name, cwd) {
   }
 
   const asked = { ...scope, name, folders: [cwd], primary_path: cwd }
+
+  if (use) {
+    asked.use = true
+  }
+
   const started = Date.now()
 
   logStep('hermes projects.create: asking', asked)
@@ -1315,16 +1439,237 @@ async function openSessionAt(cwd, title) {
   return true
 }
 
-// One machine in the pane. A machine reached over SSH gets a button
-// that opens a session in its start folder. The app's own picker then
-// starts there, so nobody has to know where the host mounted it.
+function isHidden(folder) {
+  return String(folder?.name ?? '').startsWith(HIDDEN_MARK)
+}
+
+// What a folder list could not do, in plain words. The pane lists a
+// machine only on a host that has the plugin, so a route it lacks is
+// one the host is too old for.
+function describeBrowseError(error) {
+  if (isMissingPlugin(error)) {
+    return OLDER_HOST
+  }
+
+  return describeError(error)
+}
+
+function FolderRow({ folder, busy, onPick }) {
+  return jsx('button', {
+    type: 'button',
+    className: FOLDER_ROW_CLASS,
+    'data-onsite-folder': folder.path,
+    disabled: busy,
+    title: folder.path,
+    onClick: () => onPick(folder.path),
+    children: folder.name
+  })
+}
+
+function FolderList({ place, shown, busy, onPick }) {
+  if (shown.length === 0) {
+    return jsx('div', {
+      className: TEXT_MUTED,
+      'data-onsite-folders-empty': true,
+      children: 'No folders in here.'
+    })
+  }
+
+  return jsxs('div', {
+    className: 'flex flex-col gap-1',
+    children: [
+      jsx('div', {
+        className: FOLDER_LIST_CLASS,
+        'data-onsite-folders': true,
+        children: shown.map(folder =>
+          jsx(FolderRow, { folder, busy, onPick }, folder.path)
+        )
+      }),
+      place.more
+        ? jsx('div', {
+            className: joinClasses(TEXT_SMALL, TEXT_MUTED),
+            children:
+              'This folder holds more than are listed. Open a folder ' +
+              'that is not here by its path, in the command palette.'
+          })
+        : null
+    ]
+  })
+}
+
+function HiddenBox({ count, checked, onChange }) {
+  if (count === 0) {
+    return null
+  }
+
+  return jsxs('label', {
+    className: joinClasses('flex items-center gap-1.5', TEXT_MUTED),
+    children: [
+      jsx('input', {
+        type: 'checkbox',
+        checked,
+        'data-onsite-folders-hidden': true,
+        onChange: event => onChange(event.target.checked)
+      }),
+      `Show hidden folders (${count})`
+    ]
+  })
+}
+
+// Picks a folder on a machine to open as a project.
+//
+// The app has a picker of its own, behind "Open folder as project".
+// A plugin cannot open it: the app keeps that action off the list a
+// plugin may run, and its picker starts in the server's home folder,
+// many folders from the machine's disk. So this lists the folders
+// itself, read on the host through the same mount the app's file
+// tree reads. It shows the paths as they are on the machine, not as
+// the server mounted them. It picks a folder and does nothing else.
+function FolderChooser({ row, busy, onOpen, onClose }) {
+  const [place, setPlace] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [message, setMessage] = useState('')
+  const [showHidden, setShowHidden] = useState(false)
+
+  const load = async path => {
+    setLoading(true)
+    setMessage('')
+
+    try {
+      const answer = await send('/browse', { target: row.name, path })
+
+      if (answer?.ok) {
+        setPlace(answer)
+      } else {
+        setMessage(answer?.error || 'That folder could not be read.')
+      }
+    } catch (error) {
+      setMessage(describeBrowseError(error))
+    }
+
+    setLoading(false)
+  }
+
+  useEffect(() => {
+    load('')
+  }, [row.name])
+
+  const folders = Array.isArray(place?.folders) ? place.folders : []
+  const hidden = folders.filter(isHidden)
+  const shown = showHidden ? folders : folders.filter(f => !isHidden(f))
+  const stuck = busy || loading
+
+  return jsxs('div', {
+    className: 'flex flex-col gap-1.5',
+    'data-onsite-chooser': row.name,
+    children: [
+      jsxs('div', {
+        className: 'flex items-start gap-1.5',
+        children: [
+          jsx('code', {
+            className: 'min-w-0 flex-1 break-all',
+            'data-onsite-chooser-path': true,
+            children: place ? place.path : 'Reading…'
+          }),
+          jsx('button', {
+            type: 'button',
+            className: joinClasses(BUTTON_CLASS, 'shrink-0'),
+            'data-onsite-chooser-up': true,
+            disabled: stuck || !place?.parent,
+            onClick: () => load(place.parent),
+            children: 'Up'
+          })
+        ]
+      }),
+      place
+        ? jsx(FolderList, { place, shown, busy: stuck, onPick: load })
+        : null,
+      jsx(HiddenBox, {
+        count: hidden.length,
+        checked: showHidden,
+        onChange: setShowHidden
+      }),
+      message
+        ? jsx('div', {
+            className: 'whitespace-pre-wrap',
+            style: { color: ERROR_COLOR },
+            role: 'alert',
+            children: message
+          })
+        : null,
+      jsxs('div', {
+        className: 'flex gap-1.5',
+        children: [
+          jsx('button', {
+            type: 'button',
+            className: BUTTON_CLASS,
+            'data-onsite-chooser-open': true,
+            disabled: stuck || !place,
+            onClick: () => onOpen(place),
+            children: busy ? 'Opening…' : 'Open this folder'
+          }),
+          jsx('button', {
+            type: 'button',
+            className: BUTTON_CLASS,
+            'data-onsite-chooser-cancel': true,
+            disabled: busy,
+            onClick: onClose,
+            children: 'Cancel'
+          })
+        ]
+      })
+    ]
+  })
+}
+
+// The two things a machine's row can start, as one bar the width of
+// the pane. Side by side with the machine's name they were squeezed
+// into two lines each in a narrow pane.
+function MachineButtons({ row, busy, choosing, onStart, onChoose }) {
+  return jsxs('div', {
+    style: GROUP_STYLE,
+    'data-onsite-machine-buttons': row.name,
+    children: [
+      jsx('button', {
+        type: 'button',
+        className: BUTTON_CLASS,
+        style: GROUP_FIRST_STYLE,
+        'data-onsite-new-session': row.name,
+        disabled: busy,
+        title: 'Start a session in the folder a login lands in',
+        onClick: onStart,
+        children: 'New session'
+      }),
+      jsx('button', {
+        type: 'button',
+        className: BUTTON_CLASS,
+        style: GROUP_LAST_STYLE,
+        'data-onsite-open-project': row.name,
+        'aria-expanded': choosing,
+        disabled: busy,
+        title: 'Pick a folder on this machine and open it as a project',
+        onClick: onChoose,
+        children: 'Open project'
+      })
+    ]
+  })
+}
+
+// One machine in the pane. A machine reached over SSH gets a bar of
+// two buttons. One opens a session in its start folder. The other
+// picks a folder on it and opens that as a project. The app's own
+// file tree then starts there, so nobody has to know where the host
+// mounted it.
 function PaneMachine({ row }) {
   const [busy, setBusy] = useState(false)
+  const [choosing, setChoosing] = useState(false)
   const [message, setMessage] = useState('')
 
-  const start = async () => {
+  // One start at a time for a machine, whichever button asked. `open`
+  // does the work and says whether it went through.
+  const begin = async (what, open) => {
     if (starting.has(row.name)) {
-      logStep('New session: already starting, click ignored', row.name)
+      logStep(`${what}: already starting, click ignored`, row.name)
 
       return
     }
@@ -1332,60 +1677,92 @@ function PaneMachine({ row }) {
     starting.add(row.name)
     setBusy(true)
     setMessage('')
-    logStep('New session: clicked', row.name)
+    logStep(`${what}: clicked`, row.name)
     logAppView('the app shows, before the click')
 
     try {
-      const answer = await send('/open', { target: row.name })
-
-      if (answer?.ok) {
-        const title = `${folderName(answer.path)} on ${row.name}`
-
-        await fileUnderProjects(row.name, answer.cwd)
-        await openSessionAt(answer.cwd, title)
-      } else {
-        setMessage(answer?.error || 'That machine could not be opened.')
-      }
+      await open()
     } catch (error) {
-      logProblem('New session: stopped', error)
+      logProblem(`${what}: stopped`, error)
       setMessage(describeError(error))
     }
 
     starting.delete(row.name)
     setBusy(false)
-    logStep('New session: finished', row.name)
+    logStep(`${what}: finished`, row.name)
+  }
+
+  const startAtHome = async () => {
+    const answer = await send('/open', { target: row.name })
+
+    if (!answer?.ok) {
+      setMessage(answer?.error || 'That machine could not be opened.')
+
+      return
+    }
+
+    const title = `${folderName(answer.path)} on ${row.name}`
+
+    await fileUnderProjects(row.name, answer.cwd)
+    await openSessionAt(answer.cwd, title)
+  }
+
+  // The app's own "Open folder as project", for a folder on this
+  // machine: a project named after the folder, and a session in it.
+  const openProject = async place => {
+    const name = folderName(place.path)
+
+    await fileUnderProjects(name, place.cwd, true)
+    await openSessionAt(place.cwd, `${name} on ${row.name}`)
+    setChoosing(false)
   }
 
   const problem = message || row.mount_error || ''
+  const overSsh = row.kind === KIND_SSH
 
   return jsxs('li', {
-    className: 'flex flex-col gap-0.5',
+    className: 'flex flex-col gap-1',
     'data-onsite-machine-row': row.name,
     children: [
       jsxs('div', {
-        className: 'flex items-center gap-1.5',
+        className: 'flex items-baseline gap-1.5',
         children: [
-          jsx(Dot, { tone: row.connected ? TONE_UP : TONE_DOWN }),
-          jsx('span', { children: row.label }),
+          // The dot sits beside the first line of a name that wraps.
+          jsx('span', {
+            className: 'shrink-0',
+            style: DOT_NUDGE_STYLE,
+            children: jsx(Dot, { tone: row.connected ? TONE_UP : TONE_DOWN })
+          }),
+          jsx('span', {
+            className: 'min-w-0 break-words',
+            children: row.label
+          }),
           row.default
             ? jsx('span', {
-                className: TEXT_MUTED,
+                className: joinClasses(TEXT_MUTED, DEFAULT_TAG_CLASS),
                 title: DEFAULT_MEANING,
                 children: '· default'
-              })
-            : null,
-          row.kind === KIND_SSH
-            ? jsx('button', {
-                type: 'button',
-                className: joinClasses(BUTTON_CLASS, 'ml-auto'),
-                'data-onsite-new-session': row.name,
-                disabled: busy,
-                onClick: start,
-                children: 'New session'
               })
             : null
         ]
       }),
+      overSsh
+        ? jsx(MachineButtons, {
+            row,
+            busy,
+            choosing,
+            onStart: () => begin('New session', startAtHome),
+            onChoose: () => setChoosing(!choosing)
+          })
+        : null,
+      overSsh && choosing
+        ? jsx(FolderChooser, {
+            row,
+            busy,
+            onOpen: place => begin('Open project', () => openProject(place)),
+            onClose: () => setChoosing(false)
+          })
+        : null,
       problem
         ? jsx('div', {
             className: joinClasses(TEXT_SMALL, TEXT_MUTED, 'whitespace-pre-wrap'),
@@ -1403,7 +1780,7 @@ function PaneMachines({ rows }) {
   }
 
   return jsx('ul', {
-    className: 'flex flex-col gap-1',
+    className: 'flex flex-col gap-2',
     children: rows.map(row => jsx(PaneMachine, { row }, row.name))
   })
 }

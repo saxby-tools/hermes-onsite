@@ -244,7 +244,13 @@ function createContext(backend) {
         return backend.routes[route](options?.body)
       }
 
-      return { items: backend.proposals }
+      if (route === '/proposals') {
+        return { items: backend.proposals }
+      }
+
+      // A route this stand-in host was not given is one it does not
+      // have, which is how an older host answers a newer app.
+      throw new Error(`404 Not Found: ${route}`)
     },
     registerSettingsPage: page => {
       made.pages.push(page)
@@ -549,6 +555,19 @@ test('a host that does not allow /run greys Run out and says how to allow it', {
   assert.ok(box.querySelector('[data-action="copy"]'))
 })
 
+test('a host that gives the app the words for Run never greys it out', { skip: SKIP }, async () => {
+  const { backend, made, mount, settle } = await setup()
+
+  backend.status = { ...UP, run_allowed: false, run_from_app: true }
+  backend.proposals = [PROPOSAL]
+  await settle(made.intervals[0])
+
+  const box = await mount(made.contributions.pane.render())
+
+  assert.equal(box.querySelector('[data-action="run"]').disabled, false)
+  assert.equal(box.querySelector('[data-onsite-run-off]'), null)
+})
+
 test('a host that says nothing about /run leaves Run as it was', { skip: SKIP }, async () => {
   const { backend, made, mount, settle } = await setup()
 
@@ -561,7 +580,87 @@ test('a host that says nothing about /run leaves Run as it was', { skip: SKIP },
   assert.equal(box.querySelector('[data-onsite-run-off]'), null)
 })
 
-test('the pane lists proposed commands and Run sends /run N', { skip: SKIP }, async () => {
+const RUN_WORDS = 'Run proposed command #1 now with the terminal tool.'
+
+test('Run sends the host\'s words as the person\'s own message', { skip: SKIP }, async () => {
+  const { backend, calls, click, made, mount, settle } = await setup()
+
+  backend.proposals = [PROPOSAL]
+  backend.routes['/run/request'] = () => ({ ok: true, number: 1, text: RUN_WORDS })
+  backend.routes['/run/sent'] = () => ({ ok: true, number: 1 })
+  await settle(made.intervals[0])
+
+  const box = await mount(made.contributions.pane.render())
+  const run = box.querySelector('[data-action="run"]')
+
+  await click(run)
+
+  const asked = made.requests.filter(([route]) => route.startsWith('/run/'))
+
+  assert.deepEqual(calls.submit, [['stored-1', RUN_WORDS]])
+  assert.deepEqual(asked.map(([route]) => route), ['/run/request', '/run/sent'])
+  assert.deepEqual(asked[0][1].body.number, 1)
+  assert.deepEqual(asked[0][1].body.session_ids, ['stored-1', 'runtime-1'])
+  assert.equal(run.textContent, 'Sent')
+})
+
+test('a run card asks for its words under its own chat first', { skip: SKIP }, async () => {
+  const { backend, calls, click, made, mount, settle } = await setup()
+
+  backend.proposals = [PROPOSAL]
+  backend.routes['/run/request'] = () => ({ ok: true, number: 1, text: RUN_WORDS })
+  backend.routes['/run/sent'] = () => ({ ok: true, number: 1 })
+  await settle(made.intervals[0])
+
+  const render = made.contributions['run-card'].data.render
+  const box = await mount(render({ attrs: { n: '1' }, sessionId: 'chat-7', streaming: false }))
+
+  await click(box.querySelector('[data-action="run"]'))
+
+  const asked = made.requests.find(([route]) => route === '/run/request')
+
+  assert.deepEqual(asked[1].body.session_ids, ['chat-7', 'stored-1', 'runtime-1'])
+  assert.deepEqual(calls.submit, [['chat-7', RUN_WORDS]])
+})
+
+test('Run sends nothing when the host knows no such command', { skip: SKIP }, async () => {
+  const { backend, calls, click, made, mount, settle } = await setup()
+
+  backend.proposals = [PROPOSAL]
+  backend.routes['/run/request'] = () => ({
+    ok: false,
+    error: 'There is no proposed command #1 in this session.'
+  })
+  await settle(made.intervals[0])
+
+  const box = await mount(made.contributions.pane.render())
+  const run = box.querySelector('[data-action="run"]')
+
+  await click(run)
+
+  assert.deepEqual(calls.submit, [])
+  assert.equal(run.textContent, 'Run')
+  assert.match(calls.notify[0].message, /no proposed command #1/)
+})
+
+test('a chat box that takes nothing is not recorded as sent', { skip: SKIP }, async () => {
+  const { backend, click, made, mount, settle } = await setup()
+
+  backend.proposals = [PROPOSAL]
+  backend.routes['/run/request'] = () => ({ ok: true, number: 1, text: RUN_WORDS })
+  backend.routes['/run/sent'] = () => ({ ok: true, number: 1 })
+  await settle(made.intervals[0])
+
+  globalThis.__ONSITE_TEST_HOST__.composer.submit = () => false
+
+  const box = await mount(made.contributions.pane.render())
+
+  await click(box.querySelector('[data-action="run"]'))
+
+  assert.equal(made.requests.some(([route]) => route === '/run/sent'), false)
+})
+
+test('on an older host the pane lists proposed commands and Run sends /run N', { skip: SKIP }, async () => {
   const { backend, calls, click, made, mount, settle } = await setup()
 
   backend.proposals = [PROPOSAL, { ...PROPOSAL, number: 2, status: 'sent' }]
@@ -733,12 +832,194 @@ test('only a machine reached over SSH gets a New session button', { skip: SKIP }
   assert.equal(box.querySelectorAll('[data-onsite-machine-row]').length, 2)
 })
 
-test('the pane has no folder list of its own', { skip: SKIP }, async () => {
+test('the two buttons of a machine sit in one bar under its name', { skip: SKIP }, async () => {
   const { box } = await openPaneMachines()
+  const bars = [...box.querySelectorAll('[data-onsite-machine-buttons]')]
 
-  assert.equal(box.querySelector('[data-onsite-browser]'), null)
-  assert.equal(box.querySelector('select'), null)
-  assert.doesNotMatch(box.textContent, /Open a folder|Browse/)
+  assert.deepEqual(
+    bars.map(bar => bar.getAttribute('data-onsite-machine-buttons')),
+    ['laptop']
+  )
+  assert.deepEqual(
+    [...bars[0].querySelectorAll('button')].map(button => button.textContent),
+    ['New session', 'Open project']
+  )
+  assert.equal(bars[0].style.display, 'grid')
+  assert.equal(bars[0].parentElement.getAttribute('data-onsite-machine-row'), 'laptop')
+})
+
+test('the pane lists no folders until Open project is clicked', { skip: SKIP }, async () => {
+  const { box, made } = await openPaneMachines()
+
+  assert.equal(box.querySelector('[data-onsite-chooser]'), null)
+  assert.equal(made.requests.some(([route]) => route === '/browse'), false)
+})
+
+const HOME_FOLDERS = {
+  ok: true,
+  target: 'laptop',
+  cwd: `${MOUNT}/home/dev`,
+  path: '/home/dev',
+  parent: '/home',
+  more: false,
+  folders: [
+    { name: '.cache', path: '/home/dev/.cache' },
+    { name: 'site', path: '/home/dev/site' },
+    { name: 'work', path: '/home/dev/work' }
+  ]
+}
+
+const SITE_FOLDER = {
+  ok: true,
+  target: 'laptop',
+  cwd: `${MOUNT}/home/dev/site`,
+  path: '/home/dev/site',
+  parent: '/home/dev',
+  more: false,
+  folders: []
+}
+
+const ROOT_FOLDER = {
+  ok: true,
+  target: 'laptop',
+  cwd: MOUNT,
+  path: '/',
+  parent: '',
+  more: false,
+  folders: [{ name: 'home', path: '/home' }]
+}
+
+const PLACES = {
+  '': HOME_FOLDERS,
+  '/home/dev': HOME_FOLDERS,
+  '/home/dev/site': SITE_FOLDER,
+  '/home': { ...ROOT_FOLDER, cwd: `${MOUNT}/home`, path: '/home', parent: '/' },
+  '/': ROOT_FOLDER
+}
+
+async function openChooser(browse = body => PLACES[body.path]) {
+  const made = await openPaneMachines()
+
+  made.backend.routes['/browse'] = browse
+
+  await made.click(made.box.querySelector('[data-onsite-open-project="laptop"]'))
+
+  return made
+}
+
+function browsed(made) {
+  return made.requests
+    .filter(([route]) => route === '/browse')
+    .map(([, options]) => options.body)
+}
+
+function listed(box) {
+  return [...box.querySelectorAll('[data-onsite-folder]')].map(row => row.textContent)
+}
+
+test('Open project lists the folders where a login lands', { skip: SKIP }, async () => {
+  const { box, made } = await openChooser()
+
+  assert.deepEqual(browsed(made), [{ target: 'laptop', path: '' }])
+  assert.equal(box.querySelector('[data-onsite-chooser-path]').textContent, '/home/dev')
+  assert.deepEqual(listed(box), ['site', 'work'])
+})
+
+test('hidden folders are listed when asked for', { skip: SKIP }, async () => {
+  const { box, click } = await openChooser()
+  const tick = box.querySelector('[data-onsite-folders-hidden]')
+
+  assert.match(tick.parentElement.textContent, /Show hidden folders \(1\)/)
+
+  await click(tick)
+
+  assert.deepEqual(listed(box), ['.cache', 'site', 'work'])
+})
+
+test('a click on a folder goes into it, and Up comes back out', { skip: SKIP }, async () => {
+  const { box, click, made } = await openChooser()
+
+  await click(box.querySelector('[data-onsite-folder="/home/dev/site"]'))
+
+  assert.equal(box.querySelector('[data-onsite-chooser-path]').textContent, '/home/dev/site')
+  assert.ok(box.querySelector('[data-onsite-folders-empty]'))
+
+  await click(box.querySelector('[data-onsite-chooser-up]'))
+
+  assert.deepEqual(browsed(made).map(body => body.path), ['', '/home/dev/site', '/home/dev'])
+  assert.deepEqual(listed(box), ['site', 'work'])
+})
+
+test('Up stops at the top of the disk', { skip: SKIP }, async () => {
+  const { box, click } = await openChooser()
+
+  await click(box.querySelector('[data-onsite-chooser-up]'))
+  await click(box.querySelector('[data-onsite-chooser-up]'))
+
+  assert.equal(box.querySelector('[data-onsite-chooser-path]').textContent, '/')
+  assert.equal(box.querySelector('[data-onsite-chooser-up]').disabled, true)
+})
+
+test('Open this folder opens it as a project named after the folder', { skip: SKIP }, async () => {
+  const { box, calls, click } = await openChooser()
+
+  await click(box.querySelector('[data-onsite-folder="/home/dev/site"]'))
+  await click(box.querySelector('[data-onsite-chooser-open]'))
+
+  const cwd = `${MOUNT}/home/dev/site`
+
+  assert.deepEqual(projectCalls(calls), [
+    ['projects.create', { name: 'site', folders: [cwd], primary_path: cwd, use: true }]
+  ])
+  assert.deepEqual(sessionCalls(calls), [
+    ['session.create', { cwd, cwd_explicit: true }],
+    ['session.list', { title: 'site on laptop' }],
+    ['session.title', { session_id: 'runtime-new', title: 'site on laptop' }]
+  ])
+  assert.deepEqual(calls.opened, [['stored-new', { expectHistory: false }]])
+  assert.equal(box.querySelector('[data-onsite-chooser]'), null, 'the list closes')
+})
+
+test('Cancel closes the folder list and opens nothing', { skip: SKIP }, async () => {
+  const { box, calls, click } = await openChooser()
+
+  await click(box.querySelector('[data-onsite-chooser-cancel]'))
+
+  assert.equal(box.querySelector('[data-onsite-chooser]'), null)
+  assert.deepEqual(calls.opened, [])
+})
+
+test('a folder that cannot be read says why and keeps the last list', { skip: SKIP }, async () => {
+  const { box, click } = await openChooser(body => {
+    if (body.path === '/home/dev/site') {
+      return { ok: false, error: '/home/dev/site on laptop could not be read: Permission denied' }
+    }
+
+    return PLACES[body.path]
+  })
+
+  await click(box.querySelector('[data-onsite-folder="/home/dev/site"]'))
+
+  assert.match(box.querySelector('[data-onsite-chooser] [role="alert"]').textContent, /Permission denied/)
+  assert.equal(box.querySelector('[data-onsite-chooser-path]').textContent, '/home/dev')
+  assert.deepEqual(listed(box), ['site', 'work'])
+})
+
+test('an older host that cannot list folders says to update it', { skip: SKIP }, async () => {
+  const made = await openPaneMachines()
+
+  await made.click(made.box.querySelector('[data-onsite-open-project="laptop"]'))
+
+  const alert = made.box.querySelector('[data-onsite-chooser] [role="alert"]')
+
+  assert.match(alert.textContent, /hermes plugins update onsite/)
+  assert.equal(made.box.querySelector('[data-onsite-chooser-open]').disabled, true)
+})
+
+test('a folder list cut short says so', { skip: SKIP }, async () => {
+  const { box } = await openChooser(() => ({ ...HOME_FOLDERS, more: true }))
+
+  assert.match(box.textContent, /holds more than are listed/)
 })
 
 function sessionCalls(calls) {
