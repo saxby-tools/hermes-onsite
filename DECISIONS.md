@@ -1515,7 +1515,8 @@ This entry is what was done about each and what it cost.
   ever sent to the app. The page shows it with a Copy button, and
   the person adds it to their own account on their own machine,
   with one line from the guide. The plugin still writes nothing to
-  a target. Removing the machine deletes the pair. Weighed and left out: taking a
+  a target. Removing the machine deletes the pair. Weighed and left
+  out: taking a
   pasted private key, which would send a secret through the app,
   and a password box that logs in once to place the key, which
   would have the plugin handle a password and write to a target.
@@ -1563,6 +1564,91 @@ This entry is what was done about each and what it cost.
 - **A fault in the rig, not the plugin.** The stand-in laptop's SSH
   server read keys from one fixed file, so the line had no effect
   until the usual file was added to its settings for the walk.
+
+### 67. The pane lists a machine's folders again, and Run needs no leave
+
+Nov. 29, 2026, later the same evening. The owner used the build of
+entry 66 in his own app and sent four notes: "New session" looked
+rough in a narrow pane; he gets his home folder every time and
+cannot change the working folder; could the pane have an "Open
+project" that mirrors the app's "Open folder as project" and starts
+in the machine's home; and yes to a switch for the Run button.
+
+- **This reverses part of entry 59, and that is his to confirm.**
+  Entry 59 took a folder browser out of the pane: "The app's own
+  folder picker and file tree are the only file browser." A test
+  held the pane to it. "Open project" puts a list of folders back.
+  He asked for the button in his own words, so it was built. He has
+  not yet been asked whether he meant a list of our own, and the
+  answer may be to take it out again.
+- **Why it could not be the app's picker.** The app hides "Change
+  working directory" on a chat that belongs to a saved connection,
+  which is every chat a laptop has with a server
+  (`use-change-workspace.ts`). Its "Open folder as project" picker
+  starts in the profile's `terminal.cwd` or the server's home. A
+  plugin cannot open either. `workspace.openFolder` is left off the
+  list of actions a plugin may run, on purpose: the list's own
+  comment says nothing on it "opens native dialogs". The SDK has a
+  folder door, `ctx.files.requestFolder`, but it picks on the
+  computer the app runs on and grants the plugin that folder. That
+  is the right machine only when the app sits on the target.
+- **What was built.** Under each SSH machine the pane has one bar,
+  "New session" and "Open project", the width of the pane, so
+  neither wraps. "Open project" lists the folders of the machine's
+  start folder. A click goes into one, "Up" comes out, a tick shows
+  the dot folders, and "Open this folder" asks Hermes for a project
+  named after the folder (`projects.create` with `use`, as the
+  app's own command does) and starts a session there. The list is
+  read on the host through the mount, by a new route, so it shows
+  what the app's tree will show and adds no second way to reach a
+  disk. It shows paths as they are on the machine.
+- **What is different from entry 49's browser.** That one stood in
+  for a file tree that could show nothing, over a mirror of empty
+  folders. This one picks a folder and stops. Files are still only
+  in the app's tree.
+- **Cost.** About 250 lines of owned interface, a route and a
+  listing capped at 500 folders. A second place that draws folders,
+  which is the debt entry 59 named. It goes the day the app lets a
+  plugin open its picker at a folder. That is one more thing to
+  raise with Hermes.
+- **No switch for Run.** The switch was offered before the setting
+  was read closely. `allow_gateway_injection` is Hermes' own leave
+  for a plugin to put a message into a chat, off for every plugin,
+  with a warning in Hermes' docs to grant it only to a plugin you
+  trust. A plugin that sets it for itself, from its own page, hands
+  itself the leave. That is the wrong design, and a catalog reviewer
+  would be right to refuse it.
+- **What was built in its place.** The Run button no longer needs
+  the leave. It asks the host for the words `/run` would send, and
+  sends them through the app's chat box as the person's own message.
+  A click is the person speaking, so nothing is injected. A second
+  call records the command as sent. `/run` typed by hand is as it
+  was and still needs the setting. An older host has no route for
+  the words: the button then sends `/run N` as before, and is greyed
+  out there when the setting is off.
+- **Cost of that.** The chat shows the request as a message from the
+  person, three lines and the command, where it used to show
+  `/run 1`. The app folds a long message of yours after three
+  lines, so the command is behind a click.
+- **A warning from last night that was not passed on.** `hermes
+  plugins validate` passes, and now warns twice. The second warning
+  is new with entry 66: the profile row calls `window.hermesDesktop`,
+  and catalog rule 8 holds a listed plugin to the SDK. It is a
+  warning a reviewer reads, not a refusal. The SDK has no way to
+  send a plugin's request to a named profile, so the row cannot be
+  kept and the warning lost.
+- **Seen.** In the real app, version 0.23.2, on the rig of entry 64,
+  with `allow_gateway_injection` set to false: the bar in a pane
+  257 points wide, the list from the start folder up to the home
+  folder, the dot folders, a folder opened as a project and active
+  in Hermes' project list, its files in the app's tree, "New
+  session" as before, and Run sending the message, the agent
+  running the command on the laptop, and the card reading "Sent"
+  after a reload.
+- **Not seen.** A person using either on their own computer. A
+  macOS server, whose mount is a different one. Hermes Desktop
+  0.23.4. A real model answering the Run message. A folder with
+  more than 500 folders, beyond a unit test.
 
 ## Open decisions from the brief
 
