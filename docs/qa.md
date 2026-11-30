@@ -226,6 +226,8 @@ ssh you@laptop.example 'cat ~/Development/onsite-qa.txt'
 
 - [ ] Ask: "Propose a command that lists this folder. Do not run it."
       The agent replies with a numbered command and runs nothing.
+      The command is in a code block with no dollar sign in front,
+      so a copy takes the command alone.
 - [ ] Type `/run 1`. The agent runs it with the terminal tool, and
       any approval prompt still applies.
 - [ ] `/run 9` says "There is no proposed command #9." and lists the
@@ -302,15 +304,25 @@ On the laptop, in the desktop app, connected to the gateway.
       folder and the reason above the list of machines.
 - [ ] In Capabilities, then Plugins, the card for the desktop part
       is named `onsite-desktop`. Note the name if it differs.
-- [ ] Ask the agent to propose a command. A run card appears in the
-      transcript with Run and Copy buttons, and the same command in
-      the pane. Seen on a test rig, with a scripted model. **Not yet
-      with a real model**, which has to copy one line from the tool's
-      answer for the card to show.
+- [ ] Start a session with the pane's New session, or with the
+      app's own. Ask the agent to propose a command. A run card
+      appears in the transcript with Run and Copy buttons, and the
+      same command in the pane. Under the card is one line, "Or type
+      `/run 1`." The command is not written out a second time. Seen
+      on a test rig, with a scripted model that repeats the lines
+      the tool gives it. **Not yet with a real model**, which has to
+      copy one line from the tool's answer for the card to show. A
+      session started before Nov. 30 shows a numbered block and no
+      card: start a new one.
 - [ ] Click Run. The button reads "Sent", a message from you
       appears in the chat that starts "Run proposed command", and
       the command runs after any approval. Click Copy and paste: it
-      is the exact command.
+      is the exact command, with no dollar sign.
+- [ ] After the run, the reply is a line or two that says whether
+      the command worked. It does not print the output again. The
+      output is under the row that reads "Ran" and the command:
+      click the row to open it. **Not yet seen with a real model.**
+      The row starts closed, and a plugin cannot open it.
 - [ ] Reload the app with the card in view. Its button still reads
       "Sent".
 - [ ] On the host, turn the `/run` setting off: the fourth command of
@@ -547,7 +559,7 @@ Run these from a clone of the repository, on the host. The rig uses a
 profile named `buster` unless you pass `--profile`, and needs Docker
 and `HERMES_HOME`, as in journey 11.
 
-- [ ] Unit tests: 574 pass and one is skipped. One of them runs
+- [ ] Unit tests: 586 pass and one is skipped. One of them runs
       Hermes' own install scan on the plugin and wants the verdict
       "safe", the only one that installs with no question. It
       borrows the scanner from the same Hermes checkout the desktop
@@ -557,7 +569,7 @@ and `HERMES_HOME`, as in journey 11.
 uv run --no-project --with pytest --with pillow --with cryptography python -m pytest -q
 ```
 
-- [ ] Desktop tests: 120 pass and none is skipped. They borrow React
+- [ ] Desktop tests: 121 pass and none is skipped. They borrow React
       from a Hermes checkout at `~/.hermes/hermes-agent`, or the
       folder named in `HERMES_SRC`. Without one they are skipped, not
       failed.
