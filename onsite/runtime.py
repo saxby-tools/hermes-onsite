@@ -71,12 +71,21 @@ HOME_MARK = "~"
 HOME_PREFIX = "~/"
 
 
+# Hermes' name for a session shown in the desktop app.
+DESKTOP_SURFACE = "desktop"
+
+
+def no_surface() -> str:
+    return ""
+
+
 @dataclass(frozen=True)
 class SessionReader:
     """How to ask Hermes about the session a call is running for."""
 
     cwd: Callable[[], str]
     session_id: Callable[[], str]
+    surface: Callable[[], str] = no_surface
 
 
 class UnknownTarget(ValueError):
@@ -145,6 +154,16 @@ class Runtime:
             return True
 
         return bool(self._backend_selected())
+
+    def shown_in_app(self) -> bool:
+        """Whether the calling session is shown in the desktop app.
+
+        The app draws a proposed command as a card and shows a
+        command's output on the tool call. A terminal and a chat app
+        do neither, so what the plugin writes differs between them.
+        """
+
+        return self._session.surface() == DESKTOP_SURFACE
 
     def backend(self) -> str:
         """The terminal backend this profile names, or nothing."""
@@ -648,6 +667,7 @@ def build_runtime() -> Runtime:
     session = SessionReader(
         cwd=compat.current_session_cwd,
         session_id=compat.current_session_id,
+        surface=compat.current_surface,
     )
 
     return Runtime(

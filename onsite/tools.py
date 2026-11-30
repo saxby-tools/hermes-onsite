@@ -10,7 +10,6 @@ from .runtime import Runtime
 
 TOOL_NAME = "propose_command"
 TOOLSET = "onsite"
-DESKTOP_SURFACE = "desktop"
 
 DESCRIPTION = (
     "Propose a shell command for the user to run, instead of running "
@@ -50,7 +49,6 @@ def build_handler(runtime: Runtime):
     def propose_command(args: dict, **kwargs) -> str:
         from .compat import current_session_id
         from .compat import current_session_key
-        from .compat import current_surface
 
         command = str(args.get("command") or "").strip()
 
@@ -69,7 +67,7 @@ def build_handler(runtime: Runtime):
 
         return messages.format_proposal_result(
             proposal,
-            with_card=current_surface() == DESKTOP_SURFACE,
+            with_card=runtime.shown_in_app(),
         )
 
     return propose_command

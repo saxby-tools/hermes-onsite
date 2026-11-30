@@ -46,6 +46,9 @@ PLUGINS_DIR_NAME = "plugins"
 SESSION_ID_VAR = "HERMES_SESSION_ID"
 SESSION_KEY_VAR = "HERMES_SESSION_KEY"
 
+# Where the app's backend records the client a session came from.
+SESSION_SOURCE_VAR = "HERMES_SESSION_SOURCE"
+
 # Hermes' own switch for a plugin that puts a message into a chat.
 INJECTION_KEY = "allow_gateway_injection"
 
@@ -283,9 +286,8 @@ def current_session_key() -> str:
         return ""
 
 
-def current_surface() -> str:
-    """`cli`, `tui`, `desktop`, `acp` or a chat platform. Empty when
-    there is no session."""
+def named_surface() -> str:
+    """Hermes' own answer to where the calling session is shown."""
 
     if _context is None:
         return ""
@@ -295,6 +297,34 @@ def current_surface() -> str:
     except Exception:
         logger.debug("no session surface is readable", exc_info=True)
         return ""
+
+
+def recorded_source() -> str:
+    """The client the calling session was started from."""
+
+    try:
+        return get_session_env(SESSION_SOURCE_VAR, "") or ""
+    except Exception:
+        logger.debug("no session source is readable", exc_info=True)
+        return ""
+
+
+def current_surface() -> str:
+    """`cli`, `tui`, `desktop`, `acp` or a chat platform. Empty when
+    there is no session.
+
+    Hermes' own answer is empty for a session in the desktop app on
+    a Hermes server. The app's backend records the client under
+    another name there, and Hermes' own connector code reads that
+    name second, as this does. Seen in Hermes 0.23.2.
+    """
+
+    named = named_surface()
+
+    if named:
+        return named
+
+    return recorded_source()
 
 
 def environment_key() -> str:
