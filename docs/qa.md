@@ -145,7 +145,7 @@ hermes -p qa onsite init --ssh laptop=you@laptop.example --local mac --prefix la
       run next: two commands, then one more that lets `/run` hand a
       command to the agent.
 - [ ] Before running them, `hermes -p qa onsite status` starts with
-      a line that says onsite is set up but not in use, and still
+      a line that says onsite is set up but turned off, and still
       lists the targets.
 - [ ] Run all three with `-p qa` added after `hermes`. The printed
       lines leave the profile out. `hermes -p qa onsite status` then
@@ -292,17 +292,33 @@ On the laptop, in the desktop app, connected to the gateway.
       is greyed out and a line says "Run is off for this profile."
       Copy still works. Turn the setting back on and Run comes back.
       Note it if either change needs a restart.
-- [ ] Open Settings, then Plugins, then Onsite. Both machines are
-      listed, and a line names the profile these settings belong to.
-      The page follows the profile picked in the Sessions tab. If
-      Settings shows an "Applies to" row of profiles anywhere, it
-      does not change this page. On the test rig that row is on
-      Model, Main model. Note it if you see it anywhere else.
-- [ ] Open Machines, under Onsite in the list on the left. The same
-      two machines have Edit and Remove buttons.
+- [ ] Open Settings, then Plugins, then Onsite. It is one page with
+      nothing under it in the list on the left. Both machines are
+      listed with Edit and Remove buttons. One is marked "default",
+      and a line under the list says what the default is for.
+- [ ] With more than one profile, the page has an "Applies to" row
+      like the one on Model, Main model. Pick another profile that
+      has onsite enabled: the list changes to that profile's
+      machines and your chats stay where they were. Pick one that
+      does not have it: a red line names that profile and says to
+      enable the plugin there. Pick your own again.
+- [ ] A box says "Onsite is on for this profile." Click "Turn off".
+      It reads off, the chip reads "onsite: off" within a few
+      seconds, and `terminal.backend` in the profile's `config.yaml`
+      is `local`. Click the chip. The pane has a button, "Turn
+      onsite on". Click it. The chip names a machine again.
+- [ ] Click "Add a machine". Empty the name and click Save. Nothing
+      is saved. Name, Address and "Log in as" turn red, each with a
+      line that says what it wants, and the cursor is in the name
+      field. Type in one field: only its red line goes. Cancel.
 - [ ] Click Edit on `laptop`, then "Test connection". It says
-      "Connected in" some milliseconds. The form has a field named
-      "Folder on the server for its files". Leave it empty.
+      "Connected in" some milliseconds, in green. The form has a
+      field named "Folder on the server for its files". Leave it
+      empty.
+- [ ] Still in that form, click "Make a key on the server". The key
+      field fills with a path under `plugin-data/onsite/keys/` and a
+      box shows one line with Copy. Do NOT save: click Cancel. Your
+      working key is untouched. Journey 15 walks the key for real.
 - [ ] Add a machine named `spare` of the kind "The machine Hermes
       runs on" and save. It appears in the list. Remove it. It is
       gone, and gone from the profile's `config.yaml`.
@@ -500,13 +516,13 @@ Run these from a clone of the repository, on the host. The rig uses a
 profile named `buster` unless you pass `--profile`, and needs Docker
 and `HERMES_HOME`, as in journey 11.
 
-- [ ] Unit tests: 508 pass and one is skipped.
+- [ ] Unit tests: 554 pass and one is skipped.
 
 ```bash
 uv run --no-project --with pytest --with pillow --with cryptography python -m pytest -q
 ```
 
-- [ ] Desktop tests: 67 pass and none is skipped. They borrow React
+- [ ] Desktop tests: 93 pass and none is skipped. They borrow React
       from a Hermes checkout at `~/.hermes/hermes-agent`, or the
       folder named in `HERMES_SRC`. Without one they are skipped, not
       failed.
@@ -524,6 +540,58 @@ python3 rig/run.py --apply
 ```bash
 python3 rig/run.py --apply --real you@laptop.example
 ```
+
+## 15. Set up from the app, with no shell on the server
+
+This is the walk for a person whose Hermes is run for them. They
+have the desktop app and their own computer, and no way in to the
+server. Everything below is done in the app, but for one line run on
+the laptop. It needs a profile with onsite enabled and nothing else:
+no machines, and `terminal.backend` unset or `local`. Make one on
+the server first:
+
+```bash
+hermes profile create blank
+```
+
+```bash
+hermes -p blank plugins install https://github.com/saxby-tools/hermes-onsite/tree/main/onsite --enable
+```
+
+- [ ] In the app, open Settings, Plugins, Onsite. Pick `blank` in
+      the "Applies to" row. The page says "No machines yet." and
+      shows no red line and no on-off box.
+- [ ] Click "Add a machine". The name field already holds `laptop`.
+      The box "Make it the default" is empty, and a line under it
+      says the Hermes server is added as the default.
+- [ ] Fill in the address and the account. Click "Make a key on the
+      server". A box shows one line and a Copy button.
+- [ ] Click "Test connection" before doing anything else. It says
+      "Permission denied" in red, and that the machine has not let
+      the key in yet.
+- [ ] Copy the line. Run it in a terminal on the laptop, as the
+      account you named. Click "Test connection" again. It says
+      "Connected in" some milliseconds, in green.
+- [ ] Click Save. A green line says the machine was saved, that
+      "server" was added as the default, and that onsite is now on
+      for this profile. The list shows both, and the box reads
+      "Onsite is on for this profile."
+- [ ] On the server, the profile's `config.yaml` has
+      `terminal.backend: onsite`, both machines, and `default:
+      server`. The key is two files under
+      `plugin-data/onsite/keys/` in the profile's home, and the
+      private one is mode 600.
+- [ ] Switch the app to the `blank` profile. Click the chip, then
+      "New session" beside `laptop`. Ask for `pwd`. It prints your
+      home folder on the laptop.
+- [ ] Back in Settings, remove `laptop`. A line says its key was
+      deleted from the server and names the line to delete on the
+      laptop. Both key files are gone from the server. Delete that
+      line from `~/.ssh/authorized_keys` on the laptop.
+- [ ] A profile whose `terminal.backend` is something else, such as
+      `docker`, is not switched by a save. The box names that
+      backend and has a "Turn on" button. "Turn off" afterwards
+      puts `docker` back.
 
 ## When you are done
 
