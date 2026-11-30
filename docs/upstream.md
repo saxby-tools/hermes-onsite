@@ -222,7 +222,7 @@ lines that read as sentences and no code tokens. The output of `ls
 -la` meets that. The lines lose their fixed-width type and their
 columns. The veto for structured text does not catch it: no line is
 indented, and a line that ends in ` .` counts as a sentence end. A
-fence tagged `sh` is left alone, so a plugin has to ask the model
+fence tagged `bash` is left alone, so a plugin has to ask the model
 for that tag on output that is not shell.
 
 Asked for: lines that start with a file mode (`drwxr-xr-x`,
@@ -238,8 +238,39 @@ export `setToolDisclosureOpen`. A plugin whose button asks the agent
 to run a command cannot show that command's output without asking
 the model to print it again.
 
+The plugin now watches the page and presses the row's own control,
+which leans on three names in the app's markup. The state is kept
+under the message's id, and that id changes when the reply ends, so
+a row opened while the reply comes in closes again and has to be
+pressed a second time.
+
 Asked for: a way for a tool call a person asked for by a click to
-start open. Or `setToolDisclosureOpen` in the SDK.
+start open. Or `setToolDisclosureOpen` in the SDK. And an open row
+that stays open when the reply ends.
+
+### A failed command's row shows none of what it printed
+
+An open terminal row shows the command, the exit code and the
+output. When the exit code is not 0 it showed the command and the
+code alone. Seen in Hermes Desktop 0.23.2 with `ls -la
+/no/such/folder`: the tool's answer held `ls: cannot access ...` in
+`output`, and the row held `exit 2` and no more. A person has to
+ask the agent what went wrong, or the plugin has to ask the model
+to quote it.
+
+Asked for: the output of a failed command in its row, as for one
+that worked.
+
+### A plugin cannot hand a command to the Terminal pane
+
+A command that waits for typing cannot run through the terminal
+tool: it gets no keyboard and ends at once. The app has a Terminal
+pane with a real shell, but the SDK has no call that opens a tab
+there or puts a command in it. The app's own bridge has a
+`terminal` part, and catalog rule 8 warns about the raw bridge.
+
+Asked for: an SDK call that opens a Terminal tab with a command
+typed in and not yet run, so the person presses Enter.
 
 ### A plugin's REST call cannot name a profile
 
