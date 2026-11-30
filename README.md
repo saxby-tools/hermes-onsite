@@ -44,7 +44,7 @@ Site: <https://saxby-tools.github.io/hermes-onsite/>
 | Ask before risky steps, in the app you are using | Yes, for the server | Yes, the same prompt |
 | Show where the work is happening | No | A chip and a pane in the desktop app |
 | Browse your computer's files and start work in a folder | No | Its real files, in the app's own file tree. "Open project" in the pane picks a folder on your computer. Both seen in the real app on a test rig |
-| Run a proposed command with one click | No | Run cards. Seen in the real app on a test rig, with a scripted model |
+| Run a proposed command with one click | No | Run cards. Seen in the real app on a test rig, with a scripted model that repeats the tool's own lines |
 | Use the tools on your computer | No | MCP servers run there |
 | See and use your computer's screen | The server's screen only | Yes, by two routes. Narrowly tested |
 | Offer a settings screen | No | One page: turn onsite on, add computers, have the server make a key. Seen in the real app on a test rig |
