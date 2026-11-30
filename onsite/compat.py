@@ -15,6 +15,8 @@ screen.
 
 from __future__ import annotations
 
+import contextlib
+import io
 import logging
 import os
 
@@ -50,6 +52,7 @@ INJECTION_KEY = "allow_gateway_injection"
 # Where Hermes looks for the terminal backend when config.yaml does
 # not name one. `hermes config set terminal.backend` writes both.
 BACKEND_ENV_VAR = "TERMINAL_ENV"
+BACKEND_KEY = "terminal.backend"
 
 # The plugin context of the current load. Session facts are read
 # through it, which is the documented way. It is None when only the
@@ -68,6 +71,7 @@ __all__ = [
     "SSHEnvironment",
     "TerminalEnvironmentProvider",
     "anchor_file_tools",
+    "backend_name",
     "backend_selected",
     "bind",
     "current_session_cwd",
@@ -81,6 +85,7 @@ __all__ = [
     "plugins_dir",
     "run_allowed",
     "save_settings",
+    "select_backend",
     "terminal_persistence",
 ]
 
@@ -112,6 +117,20 @@ def load_settings() -> Any:
         return None
 
 
+def backend_name() -> str:
+    """The terminal backend this profile names, or nothing."""
+
+    terminal = (load_config_readonly() or {}).get("terminal")
+    name = terminal.get("backend") if isinstance(terminal, dict) else None
+
+    if isinstance(name, str) and name.strip():
+        return name.strip()
+
+    # Nothing in the file. Hermes then goes by this variable, and by
+    # its own backend when that is unset too.
+    return os.environ.get(BACKEND_ENV_VAR, "").strip()
+
+
 def backend_selected() -> bool:
     """Whether this profile's sessions use this plugin's backend.
 
@@ -120,15 +139,7 @@ def backend_selected() -> bool:
     names a session's machine has to know that first.
     """
 
-    terminal = (load_config_readonly() or {}).get("terminal")
-    name = terminal.get("backend") if isinstance(terminal, dict) else None
-
-    if isinstance(name, str) and name.strip():
-        return name.strip() == BACKEND_NAME
-
-    # Nothing in the file. Hermes then goes by this variable, and by
-    # its own backend when that is unset too.
-    return os.environ.get(BACKEND_ENV_VAR, "") == BACKEND_NAME
+    return backend_name() == BACKEND_NAME
 
 
 def run_allowed() -> bool:
@@ -178,6 +189,40 @@ def screen_backend_name() -> str:
         return ""
 
     return name.strip()
+
+
+def select_backend(name: str) -> None:
+    """Name this profile's terminal backend, as Hermes' own command
+    does.
+
+    It is the function behind `hermes config set terminal.backend`,
+    so the settings file and the variable Hermes also reads are both
+    written, the way the command writes them. That function talks to
+    a terminal: it prints what it did and exits on a bad value. Both
+    are caught here, so a route can call it.
+    """
+
+    from hermes_cli.config import is_managed
+    from hermes_cli.config import set_config_value
+
+    if is_managed():
+        raise SettingsLocked(
+            "this Hermes install is managed by a package manager, so "
+            "its settings are changed there"
+        )
+
+    said = io.StringIO()
+
+    try:
+        with contextlib.redirect_stdout(said):
+            with contextlib.redirect_stderr(said):
+                set_config_value(BACKEND_KEY, name)
+    except SystemExit as error:
+        words = said.getvalue().strip()
+
+        raise RuntimeError(
+            words or "Hermes refused to change its terminal backend"
+        ) from error
 
 
 def save_settings(settings: dict) -> None:
