@@ -204,6 +204,14 @@ const DEFAULT_MEANING =
   'The default machine runs every session whose folder belongs to ' +
   'no machine.'
 
+// The two parts of the plugin are installed apart and can be of
+// different ages. A page that loaded its list from a host that then
+// has no route for a button is talking to an older host.
+const OLDER_HOST =
+  'The onsite on the Hermes server is older than this part of it ' +
+  'and cannot do that yet. Update it on the server: hermes plugins ' +
+  'update onsite'
+
 // What `ssh` says when the machine would not take the key.
 const KEY_REFUSED = /permission denied/i
 const KEY_NOT_LET_IN =
@@ -2466,6 +2474,16 @@ function SettingsPage() {
 
   const names = Object.keys(settings?.targets ?? {})
 
+  // The list is the first thing asked for. A host that answered it
+  // has the plugin, so a route it then lacks is one it is too old for.
+  const describeAskError = (path, error) => {
+    if (settings && path !== '/targets' && isMissingPlugin(error)) {
+      return OLDER_HOST
+    }
+
+    return describeErrorFor(profile, error)
+  }
+
   // One request at a time. Each answer to a save is the whole list
   // again, so the page always shows what the settings file holds.
   const ask = async (path, body, done) => {
@@ -2474,7 +2492,7 @@ function SettingsPage() {
     try {
       done(await sendFor(profile, path, body))
     } catch (error) {
-      setNote({ tone: TONE_ERROR, text: describeErrorFor(profile, error) })
+      setNote({ tone: TONE_ERROR, text: describeAskError(path, error) })
     }
 
     setBusy(false)

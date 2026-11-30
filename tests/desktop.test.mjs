@@ -1609,6 +1609,23 @@ test('a key is not asked for until the machine has a sound name', { skip: SKIP }
   assert.notEqual(box.querySelector('[data-onsite-error="name"]'), null)
 })
 
+test('a server too old to make a key says to update it', { skip: SKIP }, async () => {
+  const { backend, box, click } = await openSettings()
+
+  backend.routes['/keys/make'] = () => {
+    throw new Error('HTTP 404')
+  }
+
+  await click(box.querySelector('[data-onsite-edit="laptop"]'))
+  await click(box.querySelector('[data-onsite-make-key]'))
+
+  const note = box.querySelector('[data-onsite-note="error"]').textContent
+
+  assert.match(note, /older than this part/)
+  assert.match(note, /hermes plugins update onsite/)
+  assert.doesNotMatch(note, /no onsite plugin enabled/)
+})
+
 test('a machine with a made key shows its line again when edited', { skip: SKIP }, async () => {
   const saved = {
     ...SAVED,
