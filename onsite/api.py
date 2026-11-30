@@ -397,7 +397,7 @@ def run_request_payload(runtime, body: Any) -> dict:
         "ok": True,
         "api_version": API_VERSION,
         "number": proposal.number,
-        "text": messages.format_run_request(proposal),
+        "text": messages.format_run_request(proposal, output_shown=True),
     }
 
 

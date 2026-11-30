@@ -192,7 +192,7 @@ def build_run_command(ctx, runtime: Runtime):
         # inside the terminal tool, where Hermes' approval gate is.
         sent = hand_to_agent(
             ctx,
-            messages.format_run_request(proposal),
+            messages.format_run_request(proposal, runtime.shown_in_app()),
             session_key,
         )
 

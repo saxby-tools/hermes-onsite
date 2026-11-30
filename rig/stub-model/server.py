@@ -41,9 +41,10 @@ NO_TOOLS_REPLY = "ok"
 
 # `/run N` hands the agent a message that asks it to run a command
 # from a code fence. A real model would comply. The stub does the
-# same, so the round trip can be tested.
+# same, so the round trip can be tested. The fence carries a tag, and
+# is longer than three backticks when the command holds some.
 RUN_REQUEST_RE = re.compile(
-    r"Run proposed command #\d+ now.*?```\n(.*?)\n```",
+    r"Run proposed command #\d+ now.*?(`{3,})[a-z]*\n(.*?)\n\1",
     re.DOTALL,
 )
 NO_SCRIPT_REPLY = "No script named. Say `script:<name>`."
@@ -117,7 +118,7 @@ def find_run_request(messages: list) -> str | None:
     if match is None:
         return None
 
-    return match.group(1)
+    return match.group(2)
 
 
 def pick_run_step(command: str, messages: list) -> dict:

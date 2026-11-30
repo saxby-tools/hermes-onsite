@@ -30,6 +30,30 @@ from .routing import Route
 PROMPT_SECTION_ID = "onsite"
 DIRECTIVE_NAME = "onsite-run"
 
+# The tag on every code fence the plugin writes or asks for. Hermes
+# Desktop draws a fence with no tag as running text when its lines
+# look like sentences, and a file listing does. A tag it knows as a
+# language keeps the fence a code block. Seen in Hermes Desktop
+# 0.23.2.
+FENCE_TAG = "sh"
+FENCE_MARK = "`"
+FENCE_SHORTEST = 3
+
+# What `/run` and the Run button ask for after the command. The app
+# shows a command's output on the tool call, so there the reply does
+# not print it a second time. A terminal and a chat app show less of
+# it, so there the reply carries it.
+RUN_REPORT_SHOWN = (
+    "Do not repeat what it printed: the app shows the output on the "
+    "tool call. Say in one short line whether it worked. If a part "
+    "of the output needs pointing out, quote only those lines, in a "
+    f"code fence tagged `{FENCE_TAG}`."
+)
+RUN_REPORT_UNSEEN = (
+    "Then report what it printed, in a code fence tagged "
+    f"`{FENCE_TAG}`."
+)
+
 REASON_TEXT = {
     REASON_OVERRIDE: "you set it with /onsite",
     REASON_PINNED: "this session started there",
@@ -183,13 +207,48 @@ def format_switch(
     return "\n".join(lines)
 
 
+def longest_run(text: str, mark: str) -> int:
+    """How many times in a row `mark` shows up in `text`, at most."""
+
+    longest = 0
+    current = 0
+
+    for char in text:
+        if char != mark:
+            current = 0
+            continue
+
+        current += 1
+        longest = max(longest, current)
+
+    return longest
+
+
+def fenced(text: str) -> list[str]:
+    """`text` as a code block, with nothing in front of the command.
+
+    A person copies the block whole, so it holds the command and no
+    prompt sign. The fence is made longer than any run of backticks
+    in the text, so the text cannot end it early.
+    """
+
+    length = max(FENCE_SHORTEST, longest_run(text, FENCE_MARK) + 1)
+    fence = FENCE_MARK * length
+
+    return [
+        f"{fence}{FENCE_TAG}",
+        text,
+        fence,
+    ]
+
+
 def format_block(proposal: Proposal) -> str:
     """The numbered block a person reads before running a command."""
 
     lines = [
         f"Proposed command #{proposal.number}",
         "",
-        f"    $ {proposal.command}",
+        *fenced(proposal.command),
         "",
     ]
 
@@ -201,43 +260,69 @@ def format_block(proposal: Proposal) -> str:
     return "\n".join(lines)
 
 
+def format_card(proposal: Proposal) -> str:
+    """What the desktop app draws as a card, and a way past it.
+
+    The card shows the command, the reason and the Run and Copy
+    buttons, so none of that is written out a second time. The line
+    under it still works in an app that has no card to draw.
+    """
+
+    return "\n".join([
+        f'::{DIRECTIVE_NAME}{{n="{proposal.number}"}}',
+        "",
+        f"Or type `/run {proposal.number}`.",
+    ])
+
+
 def format_proposal_result(proposal: Proposal, with_card: bool) -> str:
     """What `propose_command` returns to the model."""
 
-    lines = [
-        f"Proposed command #{proposal.number} is saved. It has NOT run.",
-        "Show the user the block below as it is, then stop and wait.",
-        "",
-    ]
+    saved = f"Proposed command #{proposal.number} is saved. It has NOT run."
 
     # Only the desktop app draws the directive as a card. Anywhere
     # else it would show as stray text.
-    if with_card:
-        lines.append(f'::{DIRECTIVE_NAME}{{n="{proposal.number}"}}')
-        lines.append("")
+    if not with_card:
+        return "\n".join([
+            saved,
+            "Show the user the block below as it is, then stop and wait.",
+            "",
+            format_block(proposal),
+        ])
 
-    lines.append(format_block(proposal))
+    return "\n".join([
+        saved,
+        "Put the lines below in your reply as they are, the first one "
+        "alone on its own line, then stop and wait. The app draws that "
+        "line as a card with the command and Run and Copy buttons, so "
+        "do not write the command out again.",
+        "",
+        format_card(proposal),
+    ])
 
-    return "\n".join(lines)
 
-
-def format_run_request(proposal: Proposal) -> str:
+def format_run_request(proposal: Proposal, output_shown: bool) -> str:
     """The words that ask the agent to run a proposed command.
 
     `/run N` hands them to the agent. The desktop app's Run button
     sends the same words as the person's own message. The command
     goes through the terminal tool like any other, so Hermes'
     approval prompt still applies to it.
+
+    `output_shown` says the person sees the output without being
+    told, which is so in the desktop app.
     """
+
+    report = RUN_REPORT_UNSEEN
+
+    if output_shown:
+        report = RUN_REPORT_SHOWN
 
     return "\n".join([
         f"Run proposed command #{proposal.number} now with the terminal "
-        "tool. Run it exactly as written, change nothing, and report "
-        "what it printed.",
+        f"tool. Run it exactly as written and change nothing. {report}",
         "",
-        "```",
-        proposal.command,
-        "```",
+        *fenced(proposal.command),
     ])
 
 

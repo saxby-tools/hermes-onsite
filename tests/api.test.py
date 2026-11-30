@@ -527,6 +527,15 @@ def test_the_app_is_given_the_words_that_ask_for_a_run(tmp_path):
     assert "make test" in payload["text"]
 
 
+def test_the_app_shows_output_so_its_run_words_do_not_ask_for_it(tmp_path):
+    payload = api.run_request_payload(
+        with_proposal(tmp_path),
+        {"number": 1, "session_ids": ["id-1"]},
+    )
+
+    assert "Do not repeat what it printed" in payload["text"]
+
+
 def test_asking_for_the_words_sends_nothing_and_marks_nothing(tmp_path):
     built = with_proposal(tmp_path)
 

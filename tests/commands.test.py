@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from onsite import commands
 from onsite import proposals
 from onsite import runtime
@@ -29,8 +31,12 @@ class Context:
         return self.accepts
 
 
-def build(tmp_path):
-    session = runtime.SessionReader(cwd=lambda: "", session_id=lambda: "")
+def build(tmp_path, surface=""):
+    session = runtime.SessionReader(
+        cwd=lambda: "",
+        session_id=lambda: "",
+        surface=lambda: surface,
+    )
 
     return runtime.Runtime(
         load_settings=lambda: SETTINGS,
@@ -54,6 +60,29 @@ def test_run_names_the_session_it_came_from(tmp_path):
     assert COMMAND in text
     assert "#1" in said
     assert built.proposals.get("key-1", 1).status == proposals.STATUS_SENT
+
+
+def run_words(tmp_path, surface):
+    built = build(tmp_path, surface)
+    ctx = Context()
+
+    built.proposals.add("key-1", COMMAND, "runs the tests")
+    commands.build_run_command(ctx, built)("1", session_key="key-1")
+
+    return ctx.handed[0][0]
+
+
+def test_run_in_the_app_does_not_ask_for_the_output_again(tmp_path):
+    text = run_words(tmp_path, "desktop")
+
+    assert "Do not repeat what it printed" in text
+
+
+@pytest.mark.parametrize("surface", ["", "cli", "tui", "telegram"])
+def test_run_anywhere_else_asks_for_the_output(tmp_path, surface):
+    text = run_words(tmp_path, surface)
+
+    assert "report what it printed" in text
 
 
 def test_run_with_no_session_key_names_none(tmp_path):

@@ -158,9 +158,21 @@ def test_the_block_is_numbered_and_says_how_to_run_it():
     text = messages.format_block(PROPOSAL)
 
     assert text.startswith("Proposed command #3")
-    assert "    $ make deploy" in text
+    assert "```sh\nmake deploy\n```" in text
     assert "Why: ships the build" in text
     assert text.endswith("Run it with /run 3")
+
+
+def test_a_copied_block_holds_the_command_and_no_prompt_sign():
+    text = messages.format_block(PROPOSAL)
+
+    assert "$" not in text
+
+
+def test_a_command_with_backticks_cannot_end_its_own_block():
+    ticks = "echo ```done```"
+
+    assert messages.fenced(ticks) == ["````sh", ticks, "````"]
 
 
 def test_the_tool_result_says_the_command_has_not_run():
@@ -168,19 +180,48 @@ def test_the_tool_result_says_the_command_has_not_run():
 
     assert "It has NOT run." in text
     assert "::onsite-run" not in text
+    assert "make deploy" in text
 
 
 def test_only_the_desktop_gets_the_card_directive():
     text = messages.format_proposal_result(PROPOSAL, with_card=True)
 
-    assert '::onsite-run{n="3"}' in text
+    assert "It has NOT run." in text
+    assert '\n::onsite-run{n="3"}\n' in text
+
+
+def test_the_card_is_not_followed_by_the_command_again():
+    text = messages.format_proposal_result(PROPOSAL, with_card=True)
+
+    assert "make deploy" not in text
+    assert "do not write the command out again" in text
+
+
+def test_an_app_with_no_card_still_says_how_to_run_it():
+    text = messages.format_proposal_result(PROPOSAL, with_card=True)
+
+    assert text.endswith("Or type `/run 3`.")
 
 
 def test_the_run_request_carries_the_exact_command():
-    text = messages.format_run_request(PROPOSAL)
+    text = messages.format_run_request(PROPOSAL, output_shown=False)
 
     assert "terminal tool" in text
-    assert "```\nmake deploy\n```" in text
+    assert text.endswith("```sh\nmake deploy\n```")
+
+
+def test_where_output_is_shown_the_reply_does_not_repeat_it():
+    text = messages.format_run_request(PROPOSAL, output_shown=True)
+
+    assert "Do not repeat what it printed" in text
+    assert "report what it printed" not in text
+
+
+def test_where_output_is_not_shown_the_reply_carries_it_fenced():
+    text = messages.format_run_request(PROPOSAL, output_shown=False)
+
+    assert "report what it printed, in a code fence tagged `sh`" in text
+    assert "Do not repeat" not in text
 
 
 def test_a_blocked_run_explains_the_setting():
