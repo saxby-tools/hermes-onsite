@@ -59,8 +59,9 @@ choose, for your computer and for the server. `you@laptop.example`
 is what you would type after `ssh`. Leave off `--apply` to see the
 settings without writing them. The second turns onsite on for new
 sessions. The third is for commands the agent proposes and waits
-on: it lets `/run`, and the Run button in the desktop app, hand one
-to the agent. The fourth should show each computer as `up`.
+on: it lets `/run`, typed in the chat, hand one to the agent. The
+Run button in the desktop app works without it. The fourth should
+show each computer as `up`.
 
 In Hermes Desktop the first two need no command and no way in to the
 server. Open Settings, Plugins, Onsite and click "Add a machine". If
@@ -74,8 +75,9 @@ there. From a terminal on the server, `hermes onsite open
 laptop:~/work` prints a folder. Start `hermes` in it and ask it to
 run `uname -n`. It should print your computer's name. In Hermes
 Desktop, click the onsite chip at the bottom right. A pane opens.
-Click "New session" beside your computer. The app's own folder
-picker and file tree then show your computer's real files.
+Under your computer, click "Open project" and pick a folder, or "New
+session" for your home folder. The app's own file tree then shows
+your computer's real files.
 
 Hermes Desktop needs the plugin's desktop part on the computer the
 app runs on. In the app, open Capabilities, then Plugins, click
