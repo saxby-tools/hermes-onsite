@@ -91,16 +91,18 @@ the agent proposes show up here."
 
 ### 2. Click Open project
 
-Click **Open project** under your computer. A list of the folders in
-your home folder there opens in the pane.
+Click **Open project** under your computer. A tree of the folders in
+your home folder there opens in the pane. It looks and works like
+the app's Files pane.
 
-- Click a folder to go into it.
-- Click **Up** to go back out.
-- Tick **Show hidden folders** to see the ones whose names start
+- Click a folder to pick it. It opens to show the folders inside.
+- Click it again to close it.
+- Click the arrow above the tree to see the folder above.
+- Click the eye above the tree to see the folders whose names start
   with a dot.
 
-When the line at the top names your project's folder, click **Open
-this folder**. A new chat opens in it. It is named for the folder
+When the line under the tree names your project's folder, click
+**Open as project**. A new chat opens in it. It is named for the folder
 and the computer, such as "app on laptop". From here on, what Hermes
 does in that chat happens in that folder, on that computer.
 
