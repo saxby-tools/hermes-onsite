@@ -35,9 +35,10 @@ description: >-
   the computer: no switch phrase, no mode. Risky commands
   stop at Hermes' own approval prompt in the app you are holding. In
   Hermes Desktop a chip names the computer in use, a pane starts a
-  session on it, the app's own folder picker and file tree show its
-  real files, proposed commands get a Run button, and settings pages
-  add and test computers. MCP servers
+  session on it or opens one of its folders as a project, the app's
+  own file tree shows its
+  real files, proposed commands get a Run button, and a settings page
+  adds and tests computers. MCP servers
   can run on the computer too, and Hermes can see and drive its
   screen, through Hermes' own driver or the screen sharing the
   computer already has. Disclosure —
@@ -66,9 +67,12 @@ description: >-
   aliases; the plugin removes it when that environment is closed.
   Writes a few small state files under plugin-data/onsite. The
   mounts are in ~/.local/share/onsite/mount. /run puts a message into the chat, which needs
-  allow_gateway_injection. Serves seven routes to the desktop app
-  under /api/plugins/onsite. Two write the plugin's own settings and
-  one mounts a target's disk. Adds a section to the system prompt that
+  allow_gateway_injection; the desktop Run button sends the same
+  words as the user's own message and needs no permission. Serves 12
+  routes to the desktop app
+  under /api/plugins/onsite. Two write the plugin's own settings, one
+  sets terminal.backend, one makes a key pair on the server, and two
+  mount a target's disk, one of which lists a folder's folders. Adds a section to the system prompt that
   names the session's computer. After /onsite moves a session, adds
   one note to the user's next message to tell the agent. No
   telemetry, no other network calls, no self-update, nothing
