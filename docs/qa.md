@@ -256,14 +256,22 @@ On the laptop, in the desktop app, connected to the gateway.
       fills every time.
 - [ ] Ask that session for `pwd`. It prints your home folder on the
       laptop.
-- [ ] Click "Open project". A list of the folders in your home
-      folder on the laptop opens under the bar, with the folder's
-      path on the laptop above it. No folder whose name starts with
-      a dot is in it. Tick "Show hidden folders" and they are.
-- [ ] Click `Development`, then a project in it. The path line
-      follows. Click "Up" until it reads `/`: the button greys out
-      there.
-- [ ] Go back into a project and click "Open this folder". The list
+- [ ] Click "Open project". A tree of the folders in your home
+      folder on the laptop opens under the bar. Its top line names
+      the folder in the Files pane's blue capitals, and the line
+      under the tree gives its path on the laptop. No folder whose
+      name starts with a dot is in it. Click the eye above the tree
+      and they are.
+- [ ] Put the tree beside the Files pane. The folder icons, the size
+      of the names and the height of a row are the same. Change the
+      app's theme: the tree changes with it. Measured the same on a
+      test rig in two themes. **Not yet seen in dark mode.**
+- [ ] Click `Development`. It is marked as picked and opens in
+      place, a step in. The line under the tree follows. Click it
+      again and it closes. Click a project in it.
+- [ ] Click the arrow above the tree until the top line reads `/`.
+      What you had open stays open, and the arrow greys out there.
+- [ ] With a project picked, click "Open as project". The tree
       closes and a new session opens, named for the folder and the
       laptop, such as `app on laptop`. The file tree shows that
       folder's files. Ask for `pwd`: it prints the folder on the
@@ -271,9 +279,10 @@ On the laptop, in the desktop app, connected to the gateway.
 - [ ] Open the command palette. Under Projects there is one named
       after that folder. Seen on a test rig. **Not yet in a person's
       own app**, and not against a macOS server.
-- [ ] Go into a folder your account may not read, such as `/root`.
-      A red line under the list says it "could not be read", and the
-      list you were in stays.
+- [ ] Click a folder your account may not read, such as `/root`.
+      A row under it says "Could not be read", a red line under the
+      tree says why, and "Open as project" greys out. The rest of
+      the tree stays.
 - [ ] Open the app's command palette. Under Projects there is one
       for the laptop's home folder, named `laptop` unless you made
       one for that folder before. Pick it and start a new chat in
@@ -548,7 +557,7 @@ and `HERMES_HOME`, as in journey 11.
 uv run --no-project --with pytest --with pillow --with cryptography python -m pytest -q
 ```
 
-- [ ] Desktop tests: 110 pass and none is skipped. They borrow React
+- [ ] Desktop tests: 120 pass and none is skipped. They borrow React
       from a Hermes checkout at `~/.hermes/hermes-agent`, or the
       folder named in `HERMES_SRC`. Without one they are skipped, not
       failed.
