@@ -318,11 +318,25 @@ On the laptop, in the desktop app, connected to the gateway.
       appears in the chat that starts "Run proposed command", and
       the command runs after any approval. Click Copy and paste: it
       is the exact command, with no dollar sign.
-- [ ] After the run, the reply is a line or two that says whether
-      the command worked. It does not print the output again. The
-      output is under the row that reads "Ran" and the command:
-      click the row to open it. **Not yet seen with a real model.**
-      The row starts closed, and a plugin cannot open it.
+- [ ] After the run, the row that reads "Ran" and the command
+      opens by itself and shows what the command printed. It is
+      still open when the reply ends. Click it and it closes, and
+      stays closed. Seen on a test rig.
+- [ ] The reply is a line or two that says whether the command
+      worked. It does not print the output again, gives no exit
+      code of 0 and names no folder. **Not yet seen with a real
+      model.**
+- [ ] Ask for a proposed `ls -la /no/such/folder` and click Run.
+      The row shows `exit 2` and none of the error, which is how
+      Hermes draws a failed command. The reply quotes the error
+      line in a code block.
+- [ ] Ask for a proposed `sudo -k && sudo whoami` and click Run.
+      Hermes' own dialog, "Administrator password", shows the
+      command. Click Cancel. The command fails and the reply says
+      so. Seen on a test rig.
+- [ ] Type `/run` with a number instead of clicking Run. The
+      command runs and the row stays closed: only the button opens
+      it.
 - [ ] Reload the app with the card in view. Its button still reads
       "Sent".
 - [ ] On the host, turn the `/run` setting off: the fourth command of
@@ -559,7 +573,7 @@ Run these from a clone of the repository, on the host. The rig uses a
 profile named `buster` unless you pass `--profile`, and needs Docker
 and `HERMES_HOME`, as in journey 11.
 
-- [ ] Unit tests: 586 pass and one is skipped. One of them runs
+- [ ] Unit tests: 588 pass and one is skipped. One of them runs
       Hermes' own install scan on the plugin and wants the verdict
       "safe", the only one that installs with no question. It
       borrows the scanner from the same Hermes checkout the desktop
@@ -569,7 +583,7 @@ and `HERMES_HOME`, as in journey 11.
 uv run --no-project --with pytest --with pillow --with cryptography python -m pytest -q
 ```
 
-- [ ] Desktop tests: 121 pass and none is skipped. They borrow React
+- [ ] Desktop tests: 123 pass and none is skipped. They borrow React
       from a Hermes checkout at `~/.hermes/hermes-agent`, or the
       folder named in `HERMES_SRC`. Without one they are skipped, not
       failed.
