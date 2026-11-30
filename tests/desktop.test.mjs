@@ -1131,7 +1131,7 @@ test('Open as project opens the picked folder, named after it', { skip: SKIP }, 
     ['projects.create', { name: 'site', folders: [cwd], primary_path: cwd, use: true }]
   ])
   assert.deepEqual(sessionCalls(calls), [
-    ['session.create', { cwd, cwd_explicit: true }],
+    ['session.create', { cwd, cwd_explicit: true, source: 'desktop' }],
     ['session.list', { title: 'site on laptop' }],
     ['session.title', { session_id: 'runtime-new', title: 'site on laptop' }]
   ])
@@ -1242,11 +1242,27 @@ test('New session opens the machine where a login lands, on its mount', { skip: 
 
   assert.deepEqual(asked.map(([, options]) => options.body), [{ target: 'laptop' }])
   assert.deepEqual(sessionCalls(calls), [
-    ['session.create', { cwd: `${MOUNT}/home/dev`, cwd_explicit: true }],
+    [
+      'session.create',
+      { cwd: `${MOUNT}/home/dev`, cwd_explicit: true, source: 'desktop' }
+    ],
     ['session.list', { title: 'dev on laptop' }],
     ['session.title', { session_id: 'runtime-new', title: 'dev on laptop' }]
   ])
   assert.deepEqual(calls.opened, [['stored-new', { expectHistory: false }]])
+})
+
+// The app labels its own sessions this way. Without the label Hermes
+// files the session as a terminal one and the host sends no run card.
+test('a session the pane starts carries the app\'s own label', { skip: SKIP }, async () => {
+  const { box, calls, click } = await openPaneMachines()
+
+  await click(box.querySelector('[data-onsite-new-session="laptop"]'))
+
+  const created = sessionCalls(calls).filter(([method]) => method === 'session.create')
+
+  assert.equal(created.length, 1)
+  assert.equal(created[0][1].source, 'desktop')
 })
 
 test('New session files the machine under the app\'s own Projects', { skip: SKIP }, async () => {

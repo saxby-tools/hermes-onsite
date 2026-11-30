@@ -42,6 +42,13 @@ const ID = 'onsite'
 const NAME = 'onsite-desktop'
 const DIRECTIVE = 'onsite-run'
 
+// The label the app puts on every session it starts. A session
+// started with no label is filed as a terminal session. It then
+// lacks the tools Hermes gives the app's own sessions, and the host
+// leaves the run card out of the chat, because a terminal cannot
+// draw one. Seen in Hermes 0.23.2.
+const SESSION_SOURCE = 'desktop'
+
 // The host's word for a proposed command it has handed to the agent.
 // The same as STATUS_SENT in proposals.py.
 const PROPOSAL_SENT = 'sent'
@@ -1482,7 +1489,7 @@ async function openSessionAt(cwd, title) {
     return false
   }
 
-  const request = { cwd, cwd_explicit: true }
+  const request = { cwd, cwd_explicit: true, source: SESSION_SOURCE }
   const profile = activeProfile()
 
   if (profile !== '') {
