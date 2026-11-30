@@ -188,6 +188,59 @@ Or `workspace.openFolder` with a start folder, so the app's own
 "Open folder as project" can begin somewhere useful. Failing both, a
 folder tree in the SDK that takes its rows from the plugin.
 
+### `ctx.session_surface()` is empty in the desktop app on a server
+
+Its docstring promises `desktop` for a session in the app. On a
+backend the app reaches over the network it answers with an empty
+string. `tui_gateway/server.py`, `_set_session_context`, sets the
+session's `source` and no `platform`, and `session_surface()` reads
+the launch policy or `HERMES_SESSION_PLATFORM`, neither of which is
+there. `tools/connectors/gateway/config.py` already reads
+`HERMES_SESSION_SOURCE` second. A plugin has to do the same to know
+it may write a transcript directive. Seen in 0.23.2.
+
+Asked for: `session_surface()` falls back to the session's source,
+as the connector code does.
+
+### A session a plugin creates is filed as a terminal session
+
+`session.create` with no `source` is filed under the backend's own
+default, `tui`, on a backend with no `HERMES_DESKTOP` set. The app
+sends `source: 'desktop'` on its own requests
+(`session-create-request.ts`). A plugin that calls `session.create`
+through the SDK has to know to add it. Without it the session lacks
+the app's own toolsets and is never told it is in the app.
+
+Asked for: the SDK adds the app's label to a `session.create` that
+names none. Or the plugin docs say to send it.
+
+### A plain code fence of command output is drawn as running text
+
+`isLikelyProseFence` in `lib/markdown-code.ts` strips the fence from
+a block with no language tag, or `text`, when it has three or more
+lines that read as sentences and no code tokens. The output of `ls
+-la` meets that. The lines lose their fixed-width type and their
+columns. The veto for structured text does not catch it: no line is
+indented, and a line that ends in ` .` counts as a sentence end. A
+fence tagged `sh` is left alone, so a plugin has to ask the model
+for that tag on output that is not shell.
+
+Asked for: lines that start with a file mode (`drwxr-xr-x`,
+`-rw-r--r--`) or `total N` count as structured text. Or a fence the
+model wrote is never unwrapped once it holds more than a few lines.
+
+### A plugin cannot open a tool row
+
+A tool row in the transcript starts closed unless it holds a file
+change (`components/assistant-ui/tool/fallback.tsx`, `defaultOpen`).
+Its open state is in `store/tool-view.ts`, and the SDK does not
+export `setToolDisclosureOpen`. A plugin whose button asks the agent
+to run a command cannot show that command's output without asking
+the model to print it again.
+
+Asked for: a way for a tool call a person asked for by a click to
+start open. Or `setToolDisclosureOpen` in the SDK.
+
 ### A plugin's REST call cannot name a profile
 
 `ctx.rest` sends a request to the profile the app is on
