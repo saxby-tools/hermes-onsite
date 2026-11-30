@@ -1,8 +1,8 @@
 <div class="ui ui-settings">
-  <p class="ui__title">Machines</p>
+  <p class="ui__title">Onsite</p>
   <div class="ui__form">
     <p class="ui__field">
-      <span class="ui__label">Name</span>
+      <span class="ui__label">Name *</span>
       <span class="ui__input">laptop</span>
     </p>
     <p class="ui__field">
@@ -10,20 +10,28 @@
       <span class="ui__select">Another machine, over SSH</span>
     </p>
     <p class="ui__field">
-      <span class="ui__label">Address</span>
+      <span class="ui__label">Address *</span>
       <span class="ui__input">laptop.example</span>
     </p>
     <p class="ui__field">
-      <span class="ui__label">Log in as</span>
+      <span class="ui__label">Log in as *</span>
       <span class="ui__input">you</span>
     </p>
     <p class="ui__field">
-      <span class="ui__label">Port (leave empty for 22)</span>
+      <span class="ui__label">Port</span>
       <span class="ui__input ui__input-empty">22</span>
     </p>
     <p class="ui__field">
+      <span class="ui__label">Key file on the Hermes server</span>
+      <span class="ui__input ui__input-empty">&nbsp;</span>
+    </p>
+    <p class="ui__line">
+      <span class="ui__button">Make a key on the server</span>
+    </p>
+    <p class="ui__field">
       <span class="ui__label">
-        Key file (leave empty to use your SSH setup)
+        Folder on the server for its files (leave empty for the usual
+        place)
       </span>
       <span class="ui__input ui__input-empty">&nbsp;</span>
     </p>
@@ -37,12 +45,14 @@
       <span class="ui__label">
         Folders that belong to it, one a line
       </span>
-      <span class="ui__input ui__input-tall">/home/you/</span>
+      <span class="ui__input ui__input-tall ui__input-empty">&nbsp;</span>
     </p>
     <p class="ui__check">
-      <span class="ui__box">✓</span>
-      Use it when no folder rule matches
+      <span class="ui__box">&nbsp;</span>
+      Make it the default: it runs every session whose folder
+      belongs to no machine
     </p>
+    <p class="ui__hint">A field marked * is needed.</p>
     <p class="ui__hint">Connected in 42 ms.</p>
     <p class="ui__line">
       <span class="ui__button ui__button-main">Save</span>

@@ -80,9 +80,9 @@ each a name with its value beside it: "Runs on", "laptop
 (you@laptop.example)". "State", "connected (42 ms)". "Folder",
 "/home/you/work/app". "Why", "the folder is on its disk". Below
 that is a list of two machines, each with a green dot. The first is
-"laptop (you@laptop.example)", marked "(default)", with a button
-beside it, "New session". The second is "mac (Hermes server)", with
-no button. Then a hint, "Move this session with /onsite <target>."
+"laptop (you@laptop.example)", with a button beside it, "New
+session". The second is "server (Hermes server)", marked "default",
+with no button. Then a hint, "Move this session with /onsite <target>."
 Last, "Proposed commands", which says "Nothing is waiting. Commands
 the agent proposes show up here."
 
@@ -228,43 +228,54 @@ also type the number yourself:
 
 ## Add or change a computer
 
-Open Settings, then Plugins, then **Onsite**. That page lists each
-computer onsite knows. To add or change one, open **Machines**, right
-under Onsite in the list on the left.
+Open Settings, then Plugins, then **Onsite**. It is one page.
 
 <!-- onsite:screen {"shows": "machines"} -->
 
-The Machines page in Settings. A line at the top says "The machines a
-session can run on. A session picks one from the folder it is opened
-in." A second line says whose settings these are: "These are the
-settings of the "home" profile, the one picked in the Sessions tab.
-The "Applies to" row in Settings does not change this page." Two rows
-follow. The first is "laptop", "you@laptop.example
-(default)", with an Edit button and a Remove button that is greyed
-out. The second is "mac", "Hermes server", with Edit and Remove. At
-the bottom is a button, "Add a machine".
+The Onsite page in Settings. A line at the top says "Onsite runs a
+session's commands and file edits on the machine its folder lives
+on. A session picks its machine from the folder it is opened in."
+Under it is a row named "Applies to" with two profiles, "home" and
+"work". "home" is picked. A box reads "Onsite is on for this profile.
+Sessions started from now use it." and has a button, "Turn off".
+Under the heading "Machines" are two rows. The first is "laptop",
+"you@laptop.example", with Edit and Remove. The second is "server",
+"Hermes server · default", with Edit and a Remove button that is
+greyed out. A small line reads "The default machine runs every
+session whose folder belongs to no machine." At the bottom is a
+button, "Add a machine".
 
 <!-- /onsite:screen -->
 
-"Hermes server" is the computer Hermes runs on, which may not be the
-one you are sitting at. In the drawing the laptop is the default.
-Yours may be the server.
+| On the page | What it is |
+| --- | --- |
+| Applies to | The profile whose settings you are looking at. It shows only when you have more than one. Picking another does not move your chats. |
+| Turn on, Turn off | Whether new chats in this profile use onsite at all. Saving your first computer turns it on for you. |
+| Hermes server | The computer Hermes runs on, which may not be the one you are sitting at. |
+| default | The computer that runs a chat whose folder belongs to none of them. It is the server unless you choose another. |
 
 ### Add one
 
-Click **Add a machine** and fill in the form.
+Click **Add a machine** and fill in the form. A field with a star is
+needed. If something is missing or wrong when you click Save, that
+field turns red and says what it wants. Nothing is saved until every
+field is right.
 
 <!-- onsite:screen {"shows": "machine-form"} -->
 
-The form for a machine. From the top: "Name", filled with "laptop".
-"Where it is", set to "Another machine, over SSH". "Address", filled
-with "laptop.example". "Log in as", filled with "you". "Port (leave
-empty for 22)", empty. "Key file (leave empty to use your SSH
-setup)", empty. "Its screen is reached by", set to "Hermes' driver if
-it is installed there, else screen sharing". "Folders that belong to
-it, one a line", filled with "/home/you/". A ticked box, "Use it when
-no folder rule matches". A line that reads "Connected in 42 ms." Then
-three buttons: Save, Test connection and Cancel.
+The form for a machine. From the top: "Name", with a star, filled
+with "laptop". "Where it is", set to "Another machine, over SSH".
+"Address", with a star, filled with "laptop.example". "Log in as",
+with a star, filled with "you". "Port", empty. "Key file on the
+Hermes server", empty, with a button under it, "Make a key on the
+server". "Folder on the server for its files (leave empty for the
+usual place)", empty. "Its screen is reached by", set to "Hermes'
+driver if it is installed there, else screen sharing". "Folders that
+belong to it, one a line", empty. An empty box, "Make it the default:
+it runs every session whose folder belongs to no machine". A line
+that reads "A field marked * is needed." A line that reads
+"Connected in 42 ms." Then three buttons: Save, Test connection and
+Cancel.
 
 <!-- /onsite:screen -->
 
@@ -275,31 +286,55 @@ three buttons: Save, Test connection and Cancel.
 | Address | The name or address the server uses to reach this computer. |
 | Log in as | Your user name on that computer. |
 | Port | Leave it empty unless you were told a number. |
-| Key file | Leave it empty unless you were told a file. |
+| Key file on the Hermes server | Leave it empty if the person who runs your server said the key is taken care of. If not, see "Give the server a key" below. |
+| Folder on the server for its files | Leave it empty unless a message on the page tells you to name one. |
 | Its screen is reached by | Leave it as it is. It only matters if you let Hermes see and use this computer's screen. |
 | Folders that belong to it | Leave it empty at first. It is for a folder that has the same path on the server and on this computer. A chat started with "New session" needs nothing here. One folder on each line, written in full from the first slash, such as "/srv/shared/". |
-| Use it when no folder rule matches | Tick it for the computer to use when a folder is not claimed by any computer. One computer always has this tick. |
+| Make it the default | Leave it empty for your own computer. Tick it only if every chat with no folder of its own should run there. |
+
+### Give the server a key
+
+The server logs in to your computer with a key, not a password. If
+nobody has set one up, the page can.
+
+1. In the form, click **Make a key on the server**. A box appears
+   with one long line in it.
+2. Click **Copy**.
+3. On your own computer, open a terminal. Paste the line and press
+   Enter. It prints nothing.
+4. Back in the app, click **Test connection**.
+
+The line adds one entry to a file on your computer,
+`~/.ssh/authorized_keys`. That entry lets the server's new key log
+in as you. The secret half of the key stays on the server. To take
+the access back, delete that entry: it is the line that ends in
+"onsite-" and the name you gave the computer.
+
+### Test, then save
 
 Click **Test connection** before you save. It tries the computer as
 you typed it and saves nothing. You get one of these answers:
 
 - "Connected in 42 ms." It works. Click **Save**.
 - "No connection:" and a reason. Check the address and the user name,
-  and that the computer is awake. If the reason speaks of a key or a
-  password, the computer does not yet accept the server's SSH key.
-  The person who runs your server fixes that. The README says how,
-  under [Requirements](../README.md#requirements).
-- A line that names a field, such as "`laptop.host` is required for
-  an ssh target". Fill that field in.
+  and that the computer is awake. If the reason says "Permission
+  denied", your computer has not let the server's key in: do the
+  four steps above, or ask the person who runs your server.
+- A red line under a field. Fix that field.
+
+When you save your first computer, the page tells you two more
+things it did. It added "server", the computer Hermes runs on, as
+the default. And it turned onsite on, so the next chat you start can
+use your computer.
 
 ### Change or remove one
 
 **Edit** opens the same form. **Remove** takes the computer off the
-list at once. It does not ask first.
+list at once. It does not ask first. If the server made a key for
+it, that key is deleted from the server.
 
-You cannot remove the computer marked "(default)". Its Remove button
-is greyed out. Tick "Use it when no folder rule matches" on another
-computer first.
+You cannot remove the computer marked "default". Its Remove button
+is greyed out. Tick "Make it the default" on another computer first.
 
 ## If something goes wrong
 
@@ -307,7 +342,8 @@ computer first.
 | --- | --- | --- |
 | A red dot on the chip | The computer is asleep, off or off the network. | Wake it. Work picks up by itself within about 10 seconds. |
 | Hermes says a command has "no exit status" | The link dropped while the command was running. It may have finished or not. Hermes will not run it twice by itself. | Check the result on your computer, then tell Hermes what you found. |
-| "onsite: not set up" | onsite is off, has no computers, has a setting it cannot read or is not selected on the server, or the app could not reach the server. | Rest the pointer on the chip to read which. Open Machines and add a computer, or ask the person who runs your server. "Set up but not in use" is step 2 of [Set up](../README.md#set-up). |
+| "onsite: not set up" | onsite is off, has no computers, has a setting it cannot read or is not selected on the server, or the app could not reach the server. | Rest the pointer on the chip to read which. Click the chip: the pane has a button that opens the Onsite settings, where you can add a computer. Or ask the person who runs your server. |
+| "onsite: off" | onsite has computers but is turned off for this profile, so every command runs on the server. | Click the chip, then "Turn onsite on" in the pane. It applies to chats you start after that. |
 | A message that names a profile, such as: This chat belongs to the "home" profile. The app asked the "work" profile, which has no onsite plugin enabled. | The app is asking a different Hermes profile than the one this chat belongs to. | Pick the profile the message names, in the Sessions tab. |
 | A line under a machine in the pane that says it "cannot be mounted" or "could not be mounted", with a reason | The server could not show that computer's files. | Read the reason. If it names a line to run, such as one that installs `sshfs`, the person who runs your server runs it there. If it says the place is "inside the Hermes home", that person names a `mount` folder for the computer, as [A target's files on the host](../README.md#a-targets-files-on-the-host) says. Then open the pane again. |
 | A line under a machine that says it "is not answering. It may be asleep." | The computer did not answer. | Wake it and click New session again. |

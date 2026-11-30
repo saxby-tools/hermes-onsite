@@ -1,34 +1,50 @@
 <div class="ui ui-settings">
-  <p class="ui__title">Machines</p>
+  <p class="ui__title">Onsite</p>
   <p class="ui__hint">
-    The machines a session can run on. A session picks one from the
-    folder it is opened in.
+    Onsite runs a session's commands and file edits on the machine
+    its folder lives on. A session picks its machine from the folder
+    it is opened in.
   </p>
-  <p class="ui__hint">
-    These are the settings of the "home" profile, the one picked in
-    the Sessions tab. The "Applies to" row in Settings does not
-    change this page.
+  <p class="ui__label">Applies to</p>
+  <p class="ui__line">
+    <span class="ui__button ui__button-main">home</span>
+    <span class="ui__button">work</span>
   </p>
+  <div class="ui__machine">
+    <span>
+      <span class="ui__dot ui__dot-ok"></span>
+      Onsite is on for this profile. Sessions started from now use
+      it.
+    </span>
+    <span class="ui__line">
+      <span class="ui__button">Turn off</span>
+    </span>
+  </div>
+  <p class="ui__heading">Machines</p>
   <div class="ui__machine">
     <span>
       <strong>laptop</strong>
-      <span class="ui__quiet">you@laptop.example (default)</span>
-    </span>
-    <span class="ui__line">
-      <span class="ui__button">Edit</span>
-      <span class="ui__button ui__button-off">Remove</span>
-    </span>
-  </div>
-  <div class="ui__machine">
-    <span>
-      <strong>mac</strong>
-      <span class="ui__quiet">Hermes server</span>
+      <span class="ui__quiet">you@laptop.example</span>
     </span>
     <span class="ui__line">
       <span class="ui__button">Edit</span>
       <span class="ui__button">Remove</span>
     </span>
   </div>
+  <div class="ui__machine">
+    <span>
+      <strong>server</strong>
+      <span class="ui__quiet">Hermes server · default</span>
+    </span>
+    <span class="ui__line">
+      <span class="ui__button">Edit</span>
+      <span class="ui__button ui__button-off">Remove</span>
+    </span>
+  </div>
+  <p class="ui__hint">
+    The default machine runs every session whose folder belongs to
+    no machine.
+  </p>
   <p class="ui__line">
     <span class="ui__button ui__button-main">Add a machine</span>
   </p>
