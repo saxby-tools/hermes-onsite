@@ -30,28 +30,49 @@ from .routing import Route
 PROMPT_SECTION_ID = "onsite"
 DIRECTIVE_NAME = "onsite-run"
 
-# The tag on every code fence the plugin writes or asks for. Hermes
-# Desktop draws a fence with no tag as running text when its lines
-# look like sentences, and a file listing does. A tag it knows as a
-# language keeps the fence a code block. Seen in Hermes Desktop
-# 0.23.2.
-FENCE_TAG = "sh"
+# The tag on every code fence the plugin writes or asks for.
+#
+# It names the shell that runs the command. Hermes runs every
+# command with `bash -c`, on the server and on a machine reached
+# over SSH, whatever shell the person logs in with. So the tag is
+# not matched to their shell: a `zsh` tag would be wrong about what
+# ran.
+#
+# A tag is needed at all because Hermes Desktop draws a fence with
+# no tag as running text when its lines look like sentences, and a
+# file listing does. It does the same to a tag outside its short
+# list of languages, and `zsh` and `fish` are outside it. `bash` is
+# on the list. Seen in Hermes Desktop 0.23.2.
+FENCE_TAG = "bash"
 FENCE_MARK = "`"
 FENCE_SHORTEST = 3
+
+# What a reply leaves out after a run. The tool call already carries
+# both, and a reply that printed them said everything twice.
+RUN_REPORT_BRIEF = (
+    "Give the exit code only when it is not 0, and leave out the "
+    "working folder."
+)
 
 # What `/run` and the Run button ask for after the command. The app
 # shows a command's output on the tool call, so there the reply does
 # not print it a second time. A terminal and a chat app show less of
 # it, so there the reply carries it.
+#
+# The app shows nothing a failed command printed, only its exit
+# code, so there the reply carries the error. Seen in Hermes Desktop
+# 0.23.2 with `ls` on a folder that does not exist.
 RUN_REPORT_SHOWN = (
     "Do not repeat what it printed: the app shows the output on the "
-    "tool call. Say in one short line whether it worked. If a part "
-    "of the output needs pointing out, quote only those lines, in a "
-    f"code fence tagged `{FENCE_TAG}`."
+    "tool call. Say in one short line whether it worked. "
+    f"{RUN_REPORT_BRIEF} If it failed, or a part of the output "
+    "needs pointing out, quote only those lines, in a code fence "
+    f"tagged `{FENCE_TAG}`. The app does not show what a failed "
+    "command printed."
 )
 RUN_REPORT_UNSEEN = (
-    "Then report what it printed, in a code fence tagged "
-    f"`{FENCE_TAG}`."
+    "Then report what it printed, once, in a code fence tagged "
+    f"`{FENCE_TAG}`. {RUN_REPORT_BRIEF}"
 )
 
 REASON_TEXT = {

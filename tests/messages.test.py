@@ -158,7 +158,7 @@ def test_the_block_is_numbered_and_says_how_to_run_it():
     text = messages.format_block(PROPOSAL)
 
     assert text.startswith("Proposed command #3")
-    assert "```sh\nmake deploy\n```" in text
+    assert "```bash\nmake deploy\n```" in text
     assert "Why: ships the build" in text
     assert text.endswith("Run it with /run 3")
 
@@ -172,7 +172,7 @@ def test_a_copied_block_holds_the_command_and_no_prompt_sign():
 def test_a_command_with_backticks_cannot_end_its_own_block():
     ticks = "echo ```done```"
 
-    assert messages.fenced(ticks) == ["````sh", ticks, "````"]
+    assert messages.fenced(ticks) == ["````bash", ticks, "````"]
 
 
 def test_the_tool_result_says_the_command_has_not_run():
@@ -207,7 +207,7 @@ def test_the_run_request_carries_the_exact_command():
     text = messages.format_run_request(PROPOSAL, output_shown=False)
 
     assert "terminal tool" in text
-    assert text.endswith("```sh\nmake deploy\n```")
+    assert text.endswith("```bash\nmake deploy\n```")
 
 
 def test_where_output_is_shown_the_reply_does_not_repeat_it():
@@ -220,8 +220,24 @@ def test_where_output_is_shown_the_reply_does_not_repeat_it():
 def test_where_output_is_not_shown_the_reply_carries_it_fenced():
     text = messages.format_run_request(PROPOSAL, output_shown=False)
 
-    assert "report what it printed, in a code fence tagged `sh`" in text
+    assert "report what it printed, once, in a code fence" in text
+    assert "tagged `bash`" in text
     assert "Do not repeat" not in text
+
+
+def test_in_the_app_a_failed_run_still_quotes_the_error():
+    text = messages.format_run_request(PROPOSAL, output_shown=True)
+
+    assert "If it failed" in text
+    assert "does not show what a failed command printed" in text
+
+
+def test_a_run_report_skips_a_clean_exit_and_the_folder():
+    for shown in (True, False):
+        text = messages.format_run_request(PROPOSAL, output_shown=shown)
+
+        assert "exit code only when it is not 0" in text
+        assert "leave out the working folder" in text
 
 
 def test_a_blocked_run_explains_the_setting():
