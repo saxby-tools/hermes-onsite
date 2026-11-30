@@ -26,8 +26,8 @@
   },
   {
     "file": "05-machines.png",
-    "alt": "The Machines page in Settings. A form for the laptop has its address, the account to log in as, a port, a key file and a folder for its files. Under it: Connected in 86 ms.",
-    "caption": "Add, change and test computers on the Machines page in Settings."
+    "alt": "The Onsite page in Settings. A row picks the profile. A box says onsite is on for this profile, with a Turn off button. Two machines are listed, laptop and server, and server is marked default. Below them a form for a new machine named desk has a red Address field that reads: Give its address.",
+    "caption": "One settings page: pick the profile, turn onsite on and add computers. A field that is missing says so."
   },
   {
     "file": "06-away.png",
