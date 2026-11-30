@@ -620,19 +620,25 @@ project made by hand.
 
 **Any folder as a project.** "Open project" under a machine does
 for a folder on that machine what the app's "Open folder as project"
-does for one on the server. It lists the machine's folders, starting
-where a new session would. Click a folder to go into it, "Up" to go
-back out, and "Open this folder" to open the one you are in. The
-plugin then asks Hermes for a project named after the folder and
-starts a session in it. The list shows each path as it is on the
-machine, not as the server mounted it. It is read through the mount,
-so it shows what the app's file tree will show. Folders whose names
-start with a dot are left out until you tick "Show hidden folders".
-A folder with more than 500 folders in it is cut short.
+does for one on the server. It opens a tree of the machine's folders
+under the bar, starting where a new session would. Click a folder to
+pick it and open it in place. Click it again to close it. The arrow
+above the tree puts the folder above on top. The line under the tree
+names the folder picked, and "Open as project" opens it. The plugin
+then asks Hermes for a project named after the folder and starts a
+session in it. The tree shows each path as it is on the machine, not
+as the server mounted it. It is read through the mount, so it shows
+what the app's file tree will show. Folders whose names start with a
+dot are left out until you click the eye above the tree. A folder
+with more than 500 folders in it is cut short.
 
-The plugin lists the folders itself because the app gives a plugin
-no way to open its own picker. That is the one place the plugin
-draws files of its own. It picks a folder and does nothing else.
+The plugin draws the tree itself because the app gives a plugin no
+way to open its own picker, and does not lend a plugin its Files
+pane. That is the one place the plugin draws folders of its own. It
+is made of the Files pane's parts: the app's icon component, its
+class names and its colours. So it follows the app's theme, and a
+row in it measures the same as a row in the Files pane. It picks a
+folder and does nothing else.
 
 **When it is mounted.** The first time something asks: the pane
 opening, `hermes onsite open`, or the chip's check for a session
