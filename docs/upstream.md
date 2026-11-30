@@ -174,12 +174,19 @@ own `ctx.files.requestFolder` picks on the computer the app runs on,
 not on the backend, and grants the plugin the folder.
 
 A plugin that starts a session in a folder the backend can see has
-to draw a folder list of its own, a second one beside the app's.
+to draw a folder tree of its own, a second one beside the app's. It
+cannot borrow the app's either. The SDK lends more than 30 parts,
+`Codicon`, `Button` and `Tip` among them, but not the Files pane's
+`ProjectTree` and not the `SidebarPanelLabel` above it. A runtime
+plugin may import only the SDK and React, so `react-arborist` is out
+of reach too. The tree ends up as the Files pane's class names
+copied by hand, which holds until one is renamed.
 
 Asked for: an SDK call that opens the app's backend picker at a
 folder the plugin names and returns the path picked, with no grant.
 Or `workspace.openFolder` with a start folder, so the app's own
-"Open folder as project" can begin somewhere useful.
+"Open folder as project" can begin somewhere useful. Failing both, a
+folder tree in the SDK that takes its rows from the plugin.
 
 ### A plugin's REST call cannot name a profile
 
