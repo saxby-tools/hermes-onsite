@@ -84,11 +84,25 @@ FOLDER_UNKNOWN = (
 )
 
 NOT_IN_USE = (
-    "onsite is set up but not in use. This profile's terminal backend "
-    "is not `onsite`, so every command runs on the host. On the host, "
-    "run `hermes config set terminal.backend onsite`. It applies to "
-    "sessions started after that."
+    "onsite is set up but turned off for this profile. Its terminal "
+    "backend is not `onsite`, so every command runs on the Hermes "
+    "server. Turn it on in the desktop app, under Settings, Plugins, "
+    "Onsite. Or run `hermes config set terminal.backend onsite` on "
+    "the server. It applies to sessions started after that."
 )
+
+NO_MACHINES = (
+    "No machine is set up yet. Add one in the desktop app, under "
+    "Settings, Plugins, Onsite. Or run `hermes onsite init` on the "
+    "Hermes server."
+)
+
+TURN_ON_NEEDS_MACHINES = (
+    "onsite cannot be turned on until its machines are set up and "
+    "the settings are sound."
+)
+
+GIVE_A_NAME = "Give the machine a name."
 
 INJECTION_HINT = (
     "This client does not let a plugin hand the agent a message. To "
