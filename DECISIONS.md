@@ -1468,6 +1468,85 @@ it, as in entry 64. A scripted model stood in for a real one.
   forced unmount and a killed process, and a single lost probe
   would then drop a healthy mount.
 
+### 66. The settings page finishes a set-up with no shell on the server
+
+Nov. 29, 2026. The owner walked the settings in his own app and
+could not save a machine, with no reason given. He sent seven notes.
+This entry is what was done about each and what it cost.
+
+- **Why the save failed in silence.** The name field showed a grey
+  "laptop", an example, and he took it for a value. Nothing was
+  marked as needed. The host's refusal was drawn, but in the same
+  muted grey as a hint. The form now checks itself before it asks
+  the host. A field in error has a red border and a red line under
+  it in plain words, the first one takes the keyboard, and the
+  summary is an alert. The name of a new machine starts as a real
+  "laptop" when that name is free, as `hermes onsite init` offers.
+- **One page, not two.** The summary page said nothing the list did
+  not. It is gone. Settings, Plugins has one entry, Onsite, with
+  nothing under it.
+- **"default" is said in full.** A line under the list says the
+  default machine runs every session whose folder belongs to no
+  machine. The tick box says the same.
+- **The first machine is no longer the default.** It was, because a
+  list of one has to have a default. So every session with no
+  folder of its own would have moved to the first person's laptop
+  the moment onsite was on. Now the host is added beside a first
+  SSH machine, named `server`, and is the default, which is what
+  `hermes onsite init` has always set up. A person who ticks the
+  box for their own machine still gets what they ask for. The cost:
+  a save can write a machine nobody typed. The page says so in the
+  form before the save and in the note after it.
+- **Onsite turns itself on.** Saving a machine from the app selects
+  the backend if the profile still has Hermes' own. A profile whose
+  owner chose another backend is left alone, and the page offers a
+  button that names what it would replace. The pane has the same
+  button where it used to print a command. "Turn off" gives back
+  the backend that was there, which is kept in a file because the
+  request may reach another process. The write goes through the
+  function behind `hermes config set`, so the settings file and
+  the variable Hermes also reads agree. That function is not
+  plugin API. It prints and can exit, and both are caught.
+- **The server makes a key.** The point of a settings page was a
+  person with no way in to the server. Without a key they could
+  not finish. The page now asks the server to make an ed25519 pair
+  under `plugin-data/onsite/keys/`, mode 600, with no passphrase,
+  because nobody is there to type one. Only the public half is
+  ever sent to the app. The page shows one line that appends it to
+  `~/.ssh/authorized_keys`, and the person runs it on their own
+  machine. The plugin still writes nothing to a target. Removing
+  the machine deletes the pair. Weighed and left out: taking a
+  pasted private key, which would send a secret through the app,
+  and a password box that logs in once to place the key, which
+  would have the plugin handle a password and write to a target.
+  The cost that stays: a key with no passphrase sits on the server,
+  as it does for every unattended login, and whoever can read
+  Hermes' files can use it.
+- **The profile row.** Hermes' own settings pages have an "Applies
+  to" row. A plugin's page gets none, and the SDK's `rest` goes to
+  the profile the app is on and takes no other. The page draws its
+  own row and sends a picked profile's requests through the door
+  the app's own pages use, `window.hermesDesktop.api`. That door is
+  not in the SDK. It is checked before use. Without it, or with one
+  profile, there is no row, and with several a line names the
+  profile the page edits.
+- **The small line.** "Move this session with /onsite <target>."
+  was set smaller than the pane's other text for no reason anyone
+  wrote down. It is the same size now, and shows only when the
+  session runs somewhere.
+- **Seen.** In the real app, version 0.23.2, on the rig of entry
+  64: a blank profile picked in the row, the form refusing gaps, a
+  key made, the test refused, the line run in the stand-in laptop,
+  the test passing, the save adding `server` and turning onsite on,
+  and the pane's button turning it on again after "Turn off".
+- **Not seen.** A person doing this on their own computer. Hermes
+  Desktop 0.23.4. A session started in the blank profile through
+  the app. The row with profiles served by more than one
+  connection. A server with no `ssh-keygen`, beyond a unit test.
+- **A fault in the rig, not the plugin.** The stand-in laptop's SSH
+  server read keys from one fixed file, so the line had no effect
+  until the usual file was added to its settings for the walk.
+
 ## Open decisions from the brief
 
 | # | Decision | What the build did |
