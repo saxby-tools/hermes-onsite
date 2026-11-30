@@ -1512,10 +1512,10 @@ This entry is what was done about each and what it cost.
   not finish. The page now asks the server to make an ed25519 pair
   under `plugin-data/onsite/keys/`, mode 600, with no passphrase,
   because nobody is there to type one. Only the public half is
-  ever sent to the app. The page shows one line that appends it to
-  `~/.ssh/authorized_keys`, and the person runs it on their own
-  machine. The plugin still writes nothing to a target. Removing
-  the machine deletes the pair. Weighed and left out: taking a
+  ever sent to the app. The page shows it with a Copy button, and
+  the person adds it to their own account on their own machine,
+  with one line from the guide. The plugin still writes nothing to
+  a target. Removing the machine deletes the pair. Weighed and left out: taking a
   pasted private key, which would send a secret through the app,
   and a password box that logs in once to place the key, which
   would have the plugin handle a password and write to a target.
@@ -1534,10 +1534,27 @@ This entry is what was done about each and what it cost.
   was set smaller than the pane's other text for no reason anyone
   wrote down. It is the same size now, and shows only when the
   session runs somewhere.
+- **The first cut of the key could not be installed, and it was
+  on `main` for about an hour.** The page first showed a ready
+  line, `echo '<key>' >> ~/.ssh/authorized_keys`, built in
+  `keys.py`. Hermes scans a plugin before it installs or updates
+  it. It reads a command that appends to that file as a back door,
+  marks the plugin dangerous, and no flag overrides that. The scan
+  had said "safe" for every build before. Every unit test passed.
+  It was found only because `hermes plugins update` was run on a
+  real profile. Hermes' own scanner notes say what a plugin for
+  SSH set-up may do: name the file in the app, and never carry the
+  append. So the line moved to the guide, the page links to it, and
+  the plugin names neither the file nor its folder. The scan says
+  "safe" again. `tests/scan.test.py` now runs Hermes' scanner on
+  the plugin with every test run, in a process of its own, so this
+  cannot go out unseen twice. The cost: one more step for the
+  person, who copies a key and pastes it where a line used to do
+  both.
 - **Seen.** In the real app, version 0.23.2, on the rig of entry
   64: a blank profile picked in the row, the form refusing gaps, a
-  key made, the test refused, the line run in the stand-in laptop,
-  the test passing, the save adding `server` and turning onsite on,
+  key made, the test refused, the guide's line run in the stand-in
+  laptop, the test passing, the save adding `server` and turning onsite on,
   and the pane's button turning it on again after "Turn off".
 - **Not seen.** A person doing this on their own computer. Hermes
   Desktop 0.23.4. A session started in the blank profile through
