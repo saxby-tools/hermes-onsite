@@ -11,7 +11,7 @@
   |   "label": "laptop (dev@127.0.0.1)",
   |   "connected": true,
   |   "detail": "",
-  |   "latency_ms": 58,
+  |   "latency_ms": 64,
   |   "cwd": "/home/dev/Development/sample",
   |   "folder_known": true,
   |   "reason": "path_map",
@@ -22,7 +22,9 @@
   |     "mac"
   |   ],
   |   "api_version": 1,
+  |   "state": "on",
   |   "run_allowed": true,
+  |   "run_from_app": true,
   |   "mount_error": "",
   |   "rows": [
   |     {
@@ -33,7 +35,7 @@
   |       "mount_error": "",
   |       "connected": true,
   |       "detail": "",
-  |       "latency_ms": 58
+  |       "latency_ms": 64
   |     },
   |     {
   |       "name": "mac",
@@ -74,79 +76,148 @@
   real React and a real DOM. The app itself and its SDK are
   stand-ins. Gate 3 is still a look at the real app.
   --- node --test tests/desktop.test.mjs
-  | ✔ the file imports only what the desktop loader allows (0.968ms)
-  | ✔ it registers a chip, a pane and a run card (197.784375ms)
-  | ✔ it asks the host with a POST body, not a query string (5.899083ms)
-  | ✔ the chip changes state when the target goes down and comes back (19.492709ms)
-  | ✔ the chip says why a session's files cannot be shown (8.339834ms)
-  | ✔ the chip says so when the host has no plugin (8.755333ms)
-  | ✔ a server that does not answer is not called "not set up" (7.649709ms)
-  | ✔ the chip names the profile that has no plugin (7.259416ms)
-  | ✔ the chip says when the chat in view is another profile's (6.992125ms)
-  | ✔ clicking the chip opens the pane (8.127958ms)
-  | ✔ the machine list is asked for only while the pane is open (7.765042ms)
-  | ✔ the pane keeps its machine list when an answer comes without one (8.944167ms)
-  | ✔ the pane paints the same surface as the panes beside it (7.437833ms)
-  | ✔ a window out of sight does not ask the host (9.904917ms)
-  | ✔ a host that does not allow /run greys Run out and says how to allow it (9.416667ms)
-  | ✔ a host that says nothing about /run leaves Run as it was (7.097167ms)
-  | ✔ the pane lists proposed commands and Run sends /run N (8.678875ms)
-  | ✔ Copy puts the exact command on the clipboard (1613.5805ms)
-  | ✔ the run card runs in the chat it was drawn in (17.854875ms)
-  | ✔ a run card whose command was sent stays sent after a reload (13.1255ms)
-  | ✔ the run card works on an app that sends no session id (10.299292ms)
-  | ✔ the run card ignores attributes that are not a plain number (8.341583ms)
-  | ✔ a failed send tells the user what to type instead (12.655166ms)
-  | ✔ only a machine reached over SSH gets a New session button (9.390792ms)
-  | ✔ the pane has no folder list of its own (8.833291ms)
-  | ✔ New session opens the machine where a login lands, on its mount (9.55375ms)
-  | ✔ New session files the machine under the app's own Projects (10.387375ms)
-  | ✔ a project Hermes refuses does not stop the session (9.039167ms)
-  | ✔ New session writes each step to the console, in order (11.25325ms)
-  | ✔ after a session opens, the console says what the app shows (13.384333ms)
-  | ✔ a refusal from Hermes is written to the console as a warning (9.421ms)
-  | ✔ a folder that already has a project is not written as a fault (8.759708ms)
-  | ✔ a second click while a session is starting does not start another (9.432541ms)
-  | ✔ the poll writes at the level the inspector hides (4.591833ms)
-  | ✔ the console says when a session moves, not on every poll (7.145084ms)
-  | ✔ loading the plugin says which calls this app has (4.615417ms)
-  | ✔ a second session on a machine gets a title that is free (9.364458ms)
-  | ✔ the number for a new session is looked up, not tried in turn (9.249334ms)
-  | ✔ a Hermes that cannot look titles up is tried from the first (8.792416ms)
-  | ✔ a title refused for another reason is said, not retried (9.210959ms)
-  | ✔ a session is started in the profile the app is on (7.635625ms)
-  | ✔ on a named profile the app is told whose session it opens (9.163833ms)
-  | (node:84615) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+  | ✔ the file imports only what the desktop loader allows (1.121833ms)
+  | ✔ it registers a chip, a pane and a run card (205.695042ms)
+  | ✔ it asks the host with a POST body, not a query string (8.544542ms)
+  | ✔ the chip changes state when the target goes down and comes back (20.222125ms)
+  | ✔ the chip says why a session's files cannot be shown (7.863375ms)
+  | ✔ the chip says so when the host has no plugin (8.017375ms)
+  | ✔ a server that does not answer is not called "not set up" (7.672084ms)
+  | ✔ the chip names the profile that has no plugin (7.394875ms)
+  | ✔ the chip says when the chat in view is another profile's (7.32825ms)
+  | ✔ clicking the chip opens the pane (8.112791ms)
+  | ✔ the machine list is asked for only while the pane is open (8.646ms)
+  | ✔ the pane keeps its machine list when an answer comes without one (9.576584ms)
+  | ✔ the pane paints the same surface as the panes beside it (5.970292ms)
+  | ✔ a window out of sight does not ask the host (8.997667ms)
+  | ✔ a host that does not allow /run greys Run out and says how to allow it (9.308083ms)
+  | ✔ a host that gives the app the words for Run never greys it out (7.671708ms)
+  | ✔ a host that says nothing about /run leaves Run as it was (7.549583ms)
+  | ✔ Run sends the host's words as the person's own message (9.599958ms)
+  | ✔ a run card asks for its words under its own chat first (8.915542ms)
+  | ✔ Run opens the row of its command, each time the app draws it (18.545709ms)
+  | ✔ a row under a later message is not opened (11.080375ms)
+  | ✔ Run sends nothing when the host knows no such command (9.64175ms)
+  | ✔ a chat box that takes nothing is not recorded as sent (9.67725ms)
+  | ✔ on an older host the pane lists proposed commands and Run sends /run N (9.478083ms)
+  | ✔ Copy puts the exact command on the clipboard (1613.931375ms)
+  | ✔ the run card runs in the chat it was drawn in (17.208708ms)
+  | ✔ a run card whose command was sent stays sent after a reload (13.343292ms)
+  | ✔ the run card works on an app that sends no session id (11.080833ms)
+  | ✔ the run card ignores attributes that are not a plain number (6.679417ms)
+  | ✔ a failed send tells the user what to type instead (6.221042ms)
+  | ✔ only a machine reached over SSH gets a New session button (9.310042ms)
+  | ✔ the two buttons of a machine sit in one bar under its name (8.309542ms)
+  | ✔ the pane lists no folders until Open project is clicked (7.869167ms)
+  | ✔ Open project shows the folders where a login lands, as a tree (10.950333ms)
+  | ✔ the tree is drawn with the Files pane's own icons and sizes (11.979375ms)
+  | ✔ the tree uses the app's icon component when the app has one (10.527667ms)
+  | ✔ the tree paints no colour of its own (0.191875ms)
+  | ✔ hidden folders show when the eye is clicked (11.70525ms)
+  | ✔ a click on a folder picks it and opens it in place (10.831875ms)
+  | ✔ a click on the picked folder closes it, and it is not read again (15.328042ms)
+  | ✔ picking another folder leaves the open ones open (12.599ms)
+  | ✔ a folder with nothing to show says which kind of nothing (14.638916ms)
+  | ✔ a click on the name above the tree picks the top folder again (11.592083ms)
+  | ✔ Up puts the folder above on top and keeps what was open (15.263916ms)
+  | ✔ Up stops at the top of the disk (12.783166ms)
+  | ✔ Open as project opens the picked folder, named after it (15.156917ms)
+  | ✔ with no folder clicked, Open as project opens the top folder (7.973666ms)
+  | ✔ Cancel closes the tree and opens nothing (8.609958ms)
+  | ✔ a folder that cannot be read says why and cannot be opened (12.504833ms)
+  | ✔ a folder still being read cannot be opened yet (12.543ms)
+  | ✔ an older host that cannot list folders says to update it (8.557084ms)
+  | ✔ a folder list cut short says so (8.101958ms)
+  | ✔ New session opens the machine where a login lands, on its mount (7.521959ms)
+  | ✔ a session the pane starts carries the app's own label (8.802583ms)
+  | ✔ New session files the machine under the app's own Projects (8.762333ms)
+  | ✔ a project Hermes refuses does not stop the session (9.046334ms)
+  | ✔ New session writes each step to the console, in order (8.319584ms)
+  | ✔ after a session opens, the console says what the app shows (10.424625ms)
+  | ✔ a refusal from Hermes is written to the console as a warning (7.41725ms)
+  | ✔ a folder that already has a project is not written as a fault (8.577125ms)
+  | ✔ a second click while a session is starting does not start another (9.068292ms)
+  | ✔ the poll writes at the level the inspector hides (4.764ms)
+  | ✔ the console says when a session moves, not on every poll (8.965875ms)
+  | ✔ loading the plugin says which calls this app has (4.533875ms)
+  | ✔ a second session on a machine gets a title that is free (10.047666ms)
+  | ✔ the number for a new session is looked up, not tried in turn (9.101416ms)
+  | ✔ titles the lookup cannot see are still got past (9.001542ms)
+  | ✔ an id with 404 in it is not read as a missing plugin (6.833541ms)
+  | ✔ the pane says so when the server did not answer (7.401334ms)
+  | ✔ a Hermes that cannot look titles up is tried from the first (9.10725ms)
+  | ✔ a title refused for another reason is said, not retried (9.03925ms)
+  | ✔ a session is started in the profile the app is on (10.307125ms)
+  | ✔ on a named profile the app is told whose session it opens (9.219709ms)
+  | (node:70384) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
   | (Use `node --trace-warnings ...` to show where the warning was created)
-  | ✔ on the default profile the list of profiles is left as it was (10.337417ms)
-  | ✔ a page that will not let its settings be read still opens the session (8.708125ms)
-  | ✔ an app that cannot start sessions is given the folder to open (10.401875ms)
-  | ✔ a machine that cannot be opened says why (8.874584ms)
-  | ✔ a disk that could not be mounted is said beside its machine (6.853667ms)
-  | ✔ it adds one entry to Settings, named for the plugin (5.780667ms)
-  | ✔ Machines is a page under that entry (6.7405ms)
-  | ✔ the entry itself opens on a summary of the machines (8.823375ms)
-  | ✔ each settings page names the profile it really edits (9.71ms)
-  | ✔ with no profile known, the page still says whose settings these are (7.510333ms)
-  | ✔ the page lists the machines in the settings (6.978292ms)
-  | ✔ the default machine cannot be removed from the page (6.751042ms)
-  | ✔ saving keeps the settings the form does not show (10.776833ms)
-  | ✔ a machine can be given a folder for its files (12.7245ms)
-  | ✔ the machine Hermes runs on has no folder for its files (10.249916ms)
-  | ✔ a machine can be set to use its own screen sharing (12.730833ms)
-  | ✔ the machine Hermes runs on has no screen setting (9.832375ms)
-  | ✔ a machine can be tested before it is saved (11.296708ms)
-  | ✔ a refused save keeps the form open and says why (9.089125ms)
-  | ✔ removing a machine asks the host to take it out (10.658125ms)
-  | ✔ the Hermes server has no address fields (6.613667ms)
-  | ✔ an app with no settings pages still loads the plugin (3.092833ms)
-  | ℹ tests 64
+  | ✔ on the default profile the list of profiles is left as it was (9.540833ms)
+  | ✔ a page that will not let its settings be read still opens the session (9.059958ms)
+  | ✔ an app that cannot start sessions is given the folder to open (8.850834ms)
+  | ✔ a machine that cannot be opened says why (9.0595ms)
+  | ✔ a disk that could not be mounted is said beside its machine (7.6975ms)
+  | ✔ it adds one entry to Settings, named for the plugin (8.150125ms)
+  | ✔ the plugin has one settings page, with no pages under it (7.411291ms)
+  | ✔ the page lists the machines in the settings (7.3615ms)
+  | ✔ the page says what the default machine is for (6.028083ms)
+  | ✔ the default machine cannot be removed from the page (7.606167ms)
+  | ✔ saving keeps the settings the form does not show (12.778792ms)
+  | ✔ the fields a machine cannot do without are marked (11.750583ms)
+  | ✔ a new machine starts with a real name, not a grey example (8.686542ms)
+  | ✔ a second machine is not given a name that is taken (8.830209ms)
+  | ✔ a form with gaps is not sent, and each gap says what it wants (12.629125ms)
+  | ✔ typing in a field takes its own error away, and no other (12.479041ms)
+  | ✔ a name the host would refuse is said in plain words first (18.52225ms)
+  | ✔ a port that is not a port is caught before the host is asked (12.177375ms)
+  | ✔ a machine can be given a folder for its files (12.151042ms)
+  | ✔ the machine Hermes runs on has no folder for its files (9.7855ms)
+  | ✔ a machine can be set to use its own screen sharing (16.4765ms)
+  | ✔ the machine Hermes runs on has no screen setting (11.745ms)
+  | ✔ a machine can be tested before it is saved (11.38125ms)
+  | ✔ a refused save keeps the form open and says why, as an alert (10.451042ms)
+  | ✔ a save says all that the host did with it (15.21875ms)
+  | ✔ a first machine is not made the default unasked (8.333625ms)
+  | ✔ the default machine cannot be unticked, and the form says why (9.15ms)
+  | ✔ the server makes a key, and the form shows its public half (13.848542ms)
+  | ✔ the plugin carries no line that adds a key to an account (0.173084ms)
+  | ✔ a key is not asked for until the machine has a sound name (9.016084ms)
+  | ✔ a server too old to make a key says to update it (10.553459ms)
+  | ✔ a machine with a made key shows its line again when edited (10.88775ms)
+  | ✔ a made key the machine refuses says to run the line first (10.982709ms)
+  | ✔ removing a machine asks the host to take it out (7.48625ms)
+  | ✔ removing a machine says its key went with it (8.835917ms)
+  | ✔ the Hermes server has no address fields (9.349708ms)
+  | ✔ with no machine yet the page says so and shows no fault (5.767416ms)
+  | ✔ the page turns onsite off and on for the profile (10.134459ms)
+  | ✔ the switch names the backend that onsite would take the place of (7.08075ms)
+  | ✔ a host that does not say whether onsite is on gets no switch (6.7405ms)
+  | ✔ with one profile the page has no profile row (7.057834ms)
+  | ✔ a profile picked on the page is the one its requests go to (10.92475ms)
+  | ✔ a picked profile with no plugin says which profile lacks it (8.881542ms)
+  | ✔ an app with no door to other profiles says whose settings these are (6.952875ms)
+  | ✔ a profile with onsite off gets a button, not only a command (9.023167ms)
+  | ✔ the chip says off, not "not set up", when onsite is only off (6.154625ms)
+  | ✔ with no machine the pane opens the settings page (12.792875ms)
+  | ✔ an older host that names no state keeps its own words and no button (6.55125ms)
+  | ✔ the line about moving a session is as large as the rest of the pane (6.485125ms)
+  | ✔ an app with no settings pages still loads the plugin (3.072542ms)
+  | An update to CopyButton inside a test was not wrapped in act(...).
+  | 
+  | When testing, code that causes React state updates should be wrapped into act(...):
+  | 
+  | act(() => {
+  |   /* fire events that update state */
+  | });
+  | /* assert on the output */
+  | 
+  | This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+  | ℹ tests 123
   | ℹ suites 0
-  | ℹ pass 64
+  | ℹ pass 123
   | ℹ fail 0
   | ℹ cancelled 0
   | ℹ skipped 0
   | ℹ todo 0
-  | ℹ duration_ms 5294.251041
+  | ℹ duration_ms 5628.067625
   PASS  every desktop test passes
   PASS  none was skipped for lack of React
