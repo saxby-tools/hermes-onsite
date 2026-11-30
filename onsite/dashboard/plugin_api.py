@@ -9,7 +9,7 @@ has to be shared between processes lives in files either way.
 The handlers are plain `def`, not `async def`. FastAPI then runs them
 on a worker thread, so a slow probe cannot stall the server's loop.
 
-Both routes take a POST body. A folder path in a query string would
+Every route takes a POST body. A folder path in a query string would
 end up in access logs.
 """
 
@@ -138,3 +138,23 @@ def open_folder(body: Any = Body(default=None)) -> dict:
 
     return load_api(package).open_payload(runtime, body)
 
+
+@router.post("/browse")
+def browse(body: Any = Body(default=None)) -> dict:
+    package, runtime = find_runtime()
+
+    return load_api(package).browse_payload(runtime, body)
+
+
+@router.post("/run/request")
+def run_request(body: Any = Body(default=None)) -> dict:
+    package, runtime = find_runtime()
+
+    return load_api(package).run_request_payload(runtime, body)
+
+
+@router.post("/run/sent")
+def run_sent(body: Any = Body(default=None)) -> dict:
+    package, runtime = find_runtime()
+
+    return load_api(package).run_sent_payload(runtime, body)
