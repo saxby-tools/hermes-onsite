@@ -376,6 +376,147 @@ def test_a_target_that_did_not_say_where_a_login_lands(tmp_path, monkeypatch):
     assert "did not say where a login starts" in payload["error"]
 
 
+# ---- the folders in a folder, for the pane's Open project --------------
+
+
+def test_the_folders_where_a_login_lands_are_listed(tmp_path, monkeypatch):
+    root, _ = mounted(monkeypatch, tmp_path)
+    (root / "home/dev/.cache").mkdir()
+    (root / "home/dev/Notes").mkdir()
+    (root / "home/dev/notes.txt").write_text("not a folder")
+
+    payload = api.browse_payload(
+        Harness(tmp_path).runtime,
+        {"target": "laptop"},
+    )
+
+    assert payload["ok"] is True
+    assert payload["path"] == "/home/dev"
+    assert payload["cwd"] == str(root / "home" / "dev")
+    assert payload["parent"] == "/home"
+    assert payload["more"] is False
+    assert payload["folders"] == [
+        {"name": ".cache", "path": "/home/dev/.cache"},
+        {"name": "Notes", "path": "/home/dev/Notes"},
+        {"name": "work", "path": "/home/dev/work"},
+    ]
+
+
+def test_a_folder_named_by_its_path_is_listed(tmp_path, monkeypatch):
+    mounted(monkeypatch, tmp_path)
+
+    payload = api.browse_payload(
+        Harness(tmp_path).runtime,
+        {"target": "laptop", "path": "/home/dev/work"},
+    )
+
+    assert payload["folders"] == [
+        {"name": "site", "path": "/home/dev/work/site"},
+    ]
+
+
+def test_the_top_of_the_disk_has_nothing_above_it(tmp_path, monkeypatch):
+    mounted(monkeypatch, tmp_path)
+
+    payload = api.browse_payload(
+        Harness(tmp_path).runtime,
+        {"target": "laptop", "path": "/"},
+    )
+
+    assert payload["parent"] == ""
+    assert payload["folders"] == [
+        {"name": "home", "path": "/home"},
+        {"name": "srv", "path": "/srv"},
+    ]
+
+
+def test_a_link_to_a_folder_is_listed_and_a_broken_link_is_not(
+    tmp_path,
+    monkeypatch,
+):
+    root, _ = mounted(monkeypatch, tmp_path)
+    (root / "srv/data/real").mkdir()
+    (root / "srv/data/link").symlink_to(root / "srv/data/real")
+    (root / "srv/data/broken").symlink_to(root / "srv/data/gone")
+
+    payload = api.browse_payload(
+        Harness(tmp_path).runtime,
+        {"target": "laptop", "path": "/srv/data"},
+    )
+
+    assert [row["name"] for row in payload["folders"]] == ["link", "real"]
+
+
+def test_a_long_list_of_folders_is_cut_short_and_says_so(
+    tmp_path,
+    monkeypatch,
+):
+    root, _ = mounted(monkeypatch, tmp_path)
+    monkeypatch.setattr(api, "MAX_FOLDERS", 2)
+
+    for name in ("a", "b", "c"):
+        (root / "srv/data" / name).mkdir()
+
+    payload = api.browse_payload(
+        Harness(tmp_path).runtime,
+        {"target": "laptop", "path": "/srv/data"},
+    )
+
+    assert [row["name"] for row in payload["folders"]] == ["a", "b"]
+    assert payload["more"] is True
+
+
+def test_a_folder_that_cannot_be_read_says_why(tmp_path, monkeypatch):
+    mounted(monkeypatch, tmp_path)
+
+    def refuse(folder):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(mounts, "folder_names", refuse)
+
+    payload = api.browse_payload(
+        Harness(tmp_path).runtime,
+        {"target": "laptop", "path": "/srv/data"},
+    )
+
+    assert payload["ok"] is False
+    assert payload["error"].startswith("/srv/data on laptop")
+    assert payload["error"].endswith("could not be read: Permission denied")
+
+
+def test_a_folder_list_cannot_climb_out_of_the_mount(tmp_path, monkeypatch):
+    root, _ = mounted(monkeypatch, tmp_path)
+    (tmp_path / "secret").mkdir()
+
+    payload = api.browse_payload(
+        Harness(tmp_path).runtime,
+        {"target": "laptop", "path": "/../../.."},
+    )
+
+    assert payload["ok"] is True
+    assert payload["cwd"] == str(root)
+    assert payload["path"] == "/"
+
+
+def test_a_folder_that_is_not_there_is_not_listed(tmp_path, monkeypatch):
+    mounted(monkeypatch, tmp_path)
+
+    payload = api.browse_payload(
+        Harness(tmp_path).runtime,
+        {"target": "laptop", "path": "~/nope"},
+    )
+
+    assert payload["ok"] is False
+    assert "/home/dev/nope is not a folder on laptop" in payload["error"]
+
+
+def test_the_hermes_server_has_no_folders_to_list(tmp_path):
+    payload = api.browse_payload(Harness(tmp_path).runtime, {"target": "mac"})
+
+    assert payload["ok"] is False
+    assert "is the Hermes server" in payload["error"]
+
+
 def test_this_machine_has_no_disk_to_open(tmp_path):
     payload = api.open_payload(Harness(tmp_path).runtime, {"target": "mac"})
 
