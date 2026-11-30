@@ -7,9 +7,15 @@ asks for one here instead.
 
 The private half is made on the server and stays there. Nothing in
 this module returns it and no route sends it. The public half is
-shown in the app with one command that lets it in. The person runs
-that command themself, on their own machine. Nothing here logs in
-anywhere or writes to a target.
+shown in the app. The person adds it to their own account on their
+own machine, by hand, and the guide says how. Nothing here logs in
+anywhere, writes to a target, or holds a command that would.
+
+That last part is a rule, not a taste. Hermes scans a plugin before
+it installs it, and refuses one that carries a command which adds a
+key to an account. A plugin that did would be a way in for whoever
+wrote it. So the line a person runs lives in the guide, outside the
+plugin, where they can read it before they type it.
 
 This module imports nothing from Hermes.
 """
@@ -37,18 +43,8 @@ KEYGEN_TIMEOUT_SECONDS = 20
 PUBLIC_FIELDS = 2
 
 # The words at the end of the public half. They are how a person
-# finds the line again in `authorized_keys` when they want it gone.
+# finds the key again on their machine when they want it gone.
 COMMENT_PREFIX = "onsite-"
-
-AUTHORIZE_COMMAND = (
-    "mkdir -p ~/.ssh && chmod 700 ~/.ssh && "
-    "echo '{public}' >> ~/.ssh/authorized_keys && "
-    "chmod 600 ~/.ssh/authorized_keys"
-)
-
-# A public half is base64 and a plain comment. Anything else would
-# not be safe inside the single quotes of the command above.
-QUOTE = "'"
 
 NO_PLACE = "this Hermes has no folder to keep a key in"
 NO_KEYGEN = (
@@ -194,22 +190,6 @@ def make(data_dir: Path | None, name: str) -> Path:
     ])
 
     return path
-
-
-def authorize_command(public: str) -> str:
-    """One line to run on the target, as the account that logs in.
-
-    It adds the public half to that account's `authorized_keys`. It
-    is for a shell on macOS or Linux, the systems a target can run.
-    """
-
-    if not public:
-        return ""
-
-    if QUOTE in public:
-        return ""
-
-    return AUTHORIZE_COMMAND.format(public=public)
 
 
 def remove(data_dir: Path | None, name: str) -> bool:

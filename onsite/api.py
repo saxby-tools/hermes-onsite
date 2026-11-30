@@ -366,18 +366,16 @@ def clean_target(raw: Any) -> dict:
 
 
 def key_card(runtime, name: str) -> dict[str, str] | None:
-    """The public half of a machine's key and the line that lets it
-    in, or nothing when the plugin made no key for it."""
+    """The public half of a machine's key, or nothing when the
+    plugin made no key for it. The app shows it for a person to add
+    to their own machine. No command goes with it: see keys.py."""
 
     public = keys.read_public(runtime.data_dir, name)
 
     if not public:
         return None
 
-    return {
-        "public": public,
-        "command": keys.authorize_command(public),
-    }
+    return {"public": public}
 
 
 def made_keys(runtime, targets: dict) -> dict[str, dict[str, str]]:

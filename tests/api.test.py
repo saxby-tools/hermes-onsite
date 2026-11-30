@@ -758,8 +758,11 @@ def test_making_a_key_sends_back_only_the_public_half(tmp_path, monkeypatch):
     assert answer["ok"] is True
     assert answer["key"] == str(tmp_path / "keys" / "laptop")
     assert answer["public"] == "ssh-ed25519 AAAAexample onsite-laptop"
-    assert "authorized_keys" in answer["command"]
     assert "PRIVATE HALF" not in repr(answer)
+
+    # No command goes with it. Hermes refuses to install a plugin
+    # that hands out a line which adds a key to an account.
+    assert "command" not in answer
 
 
 @pytest.mark.parametrize("name", ["", "../x", "Laptop", "auto"])
@@ -794,8 +797,7 @@ def test_a_machine_that_uses_a_made_key_gets_its_line_back(
     cards = api.targets_payload(built)["keys"]
 
     assert list(cards) == ["laptop"]
-    assert cards["laptop"]["public"] == made["public"]
-    assert cards["laptop"]["command"] == made["command"]
+    assert cards["laptop"] == {"public": made["public"]}
 
 
 def test_a_machine_with_its_own_key_file_gets_no_card(tmp_path, monkeypatch):

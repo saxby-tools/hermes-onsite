@@ -104,19 +104,6 @@ def test_only_a_file_in_the_keys_folder_counts_as_made_here(tmp_path):
     assert keys.is_ours(None, ours) is False
 
 
-def test_the_line_to_run_adds_the_public_half_and_nothing_else():
-    line = keys.authorize_command("ssh-ed25519 AAAAexample onsite-laptop")
-
-    assert "echo 'ssh-ed25519 AAAAexample onsite-laptop'" in line
-    assert line.count(">> ~/.ssh/authorized_keys") == 1
-    assert "chmod 600 ~/.ssh/authorized_keys" in line
-
-
-def test_a_public_half_that_could_break_out_of_its_quotes_gets_no_line():
-    assert keys.authorize_command("ssh-ed25519 AAAA'; rm -rf ~ #") == ""
-    assert keys.authorize_command("") == ""
-
-
 @needs_keygen
 def test_removing_a_key_deletes_both_halves(tmp_path):
     path = keys.make(tmp_path, "laptop")

@@ -1243,10 +1243,8 @@ const SAVED = {
 const NOTHING_YET = { ...SAVED, default: null, targets: {}, in_use: false, backend: '' }
 
 const KEY_PATH = '/opt/data/plugin-data/onsite/keys/laptop'
-const KEY_CARD = {
-  public: 'ssh-ed25519 AAAAexample onsite-laptop',
-  command: "echo 'ssh-ed25519 AAAAexample onsite-laptop' >> ~/.ssh/authorized_keys"
-}
+const KEY_CARD = { public: 'ssh-ed25519 AAAAexample onsite-laptop' }
+const KEY_GUIDE = /^https:\/\/saxby-tools\.github\.io\/hermes-onsite\/docs\/guide\/#give-the-server-a-key$/
 
 const TWO_PROFILES = {
   profiles: [
@@ -1576,8 +1574,11 @@ test('the default machine cannot be unticked, and the form says why', { skip: SK
   )
 })
 
-test('the server makes a key, and the form shows the line that lets it in', { skip: SKIP }, async () => {
-  const { backend, box, click, made } = await openSettings()
+test('the server makes a key, and the form shows its public half', { skip: SKIP }, async () => {
+  const opened = []
+  const { backend, box, click, made } = await openSettings(SAVED, made => {
+    made.ctx.os.openExternal = async url => opened.push(url)
+  })
 
   backend.routes['/keys/make'] = () => ({ ok: true, key: KEY_PATH, ...KEY_CARD })
 
@@ -1589,14 +1590,28 @@ test('the server makes a key, and the form shows the line that lets it in', { sk
 
   assert.deepEqual(options.body, { name: 'laptop' })
   assert.equal(field(box, 'key').value, KEY_PATH)
-  assert.equal(card.querySelector('code').textContent, KEY_CARD.command)
+  assert.equal(card.querySelector('code').textContent, KEY_CARD.public)
   assert.match(card.textContent, /private half stays on the server/)
-  assert.match(card.textContent, /on laptop, logged in as dev/)
+  assert.match(card.textContent, /On laptop, logged in as dev, add it to the keys/)
   assert.equal(box.querySelector('[data-onsite-make-key]'), null)
 
+  // A copy is a whole line, so pasted into a file it stays one.
   await click(card.querySelector('[data-action="copy"]'))
 
-  assert.deepEqual(made.copied, [KEY_CARD.command])
+  assert.deepEqual(made.copied, [`${KEY_CARD.public}\n`])
+
+  // The steps are in the guide, not in the plugin.
+  await click(card.querySelector('[data-onsite-key-guide]'))
+
+  assert.equal(opened.length, 1)
+  assert.match(opened[0], KEY_GUIDE)
+})
+
+test('the plugin carries no line that adds a key to an account', () => {
+  const source = fs.readFileSync(PLUGIN_PATH, 'utf8')
+
+  assert.doesNotMatch(source, /authorized_keys/)
+  assert.doesNotMatch(source, /~\/\.ssh/)
 })
 
 test('a key is not asked for until the machine has a sound name', { skip: SKIP }, async () => {
@@ -1691,7 +1706,7 @@ test('removing a machine says its key went with it', { skip: SKIP }, async () =>
   const note = box.querySelector('[data-onsite-note]').textContent
 
   assert.match(note, /Removed "laptop"/)
-  assert.match(note, /ends in onsite-laptop/)
+  assert.match(note, /key that ends in onsite-laptop/)
 })
 
 test('the Hermes server has no address fields', { skip: SKIP }, async () => {

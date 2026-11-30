@@ -215,8 +215,16 @@ const OLDER_HOST =
 // What `ssh` says when the machine would not take the key.
 const KEY_REFUSED = /permission denied/i
 const KEY_NOT_LET_IN =
-  ' The machine has not let the key in yet. Run the line under the ' +
-  'key file on it, then test again.'
+  ' The machine has not let the key in yet. Add the key shown under ' +
+  'the key file to it, then test again.'
+
+// Where the guide says how a person adds a key to their own account.
+// The steps are there and not here on purpose. Hermes will not
+// install a plugin that carries a command which adds a key to an
+// account, and it is right not to. See keys.py.
+const KEY_GUIDE_URL =
+  'https://saxby-tools.github.io/hermes-onsite/docs/guide/' +
+  '#give-the-server-a-key'
 const PANE_WIDTH = '280px'
 
 const TONE_UP = 'up'
@@ -1966,8 +1974,21 @@ function usesMadeKey(form) {
   return form.key.trim() === form.madeKey
 }
 
-// The public half of a key the server made, and the one line that
-// lets it in. The line is run by the person, on their own machine.
+function openKeyGuide() {
+  const open = plugin?.os?.openExternal
+
+  if (typeof open === 'function') {
+    open(KEY_GUIDE_URL)
+
+    return
+  }
+
+  notify('info', `The steps are at ${KEY_GUIDE_URL}`)
+}
+
+// The public half of a key the server made. The person adds it to
+// their own account on their own machine, by hand. A copy ends in a
+// new line, so pasted into a file it is a whole line.
 function KeyCard({ form }) {
   const card = form.keyCard
   const who = form.user.trim() || 'the account above'
@@ -1984,18 +2005,26 @@ function KeyCard({ form }) {
       jsx('div', {
         children:
           'The Hermes server has a key for this machine. The private ' +
-          'half stays on the server.'
+          'half stays on the server. This is the public half:'
       }),
+      jsx('code', { className: CODE_CLASS, children: card.public }),
       jsx('div', {
         children:
-          `To let it in, run this once in a terminal on ${where}, ` +
-          `logged in as ${who}:`
+          `On ${where}, logged in as ${who}, add it to the keys that ` +
+          'account accepts. It is one line in a terminal there, and ' +
+          'the guide has it.'
       }),
-      jsx('code', { className: CODE_CLASS, children: card.command }),
       jsxs('div', {
         className: 'flex items-center gap-2',
         children: [
-          jsx(CopyButton, { text: card.command }),
+          jsx(CopyButton, { text: `${card.public}\n` }),
+          jsx('button', {
+            type: 'button',
+            className: BUTTON_CLASS,
+            'data-onsite-key-guide': true,
+            onClick: openKeyGuide,
+            children: 'Show me the steps'
+          }),
           jsx('span', {
             className: joinClasses(TEXT_SMALL, TEXT_MUTED),
             children: 'Then press Test connection.'
@@ -2357,8 +2386,8 @@ function describeRemoval(answer) {
   if (answer.key_removed) {
     parts.push(
       'Its key was deleted from the Hermes server. On that machine, ' +
-        `the line that ends in onsite-${answer.removed} in ` +
-        '~/.ssh/authorized_keys can go too.'
+        `the key that ends in onsite-${answer.removed} can be taken ` +
+        'out of your account too. The guide says where it is kept.'
     )
   }
 
@@ -2613,7 +2642,7 @@ function SettingsPage() {
         ...form,
         key: answer.key,
         madeKey: answer.key,
-        keyCard: { public: answer.public, command: answer.command }
+        keyCard: { public: answer.public }
       })
       setNote(null)
     })
