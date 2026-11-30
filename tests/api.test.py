@@ -503,6 +503,83 @@ def test_no_session_means_no_proposals(tmp_path):
     assert api.proposals_payload(build(tmp_path), None)["items"] == []
 
 
+# ---- the words for the app's Run button --------------------------------
+
+
+def with_proposal(tmp_path):
+    built = build(tmp_path)
+    built.proposals.add("session:a", "make test", "runs tests", ids=("id-1",))
+
+    return built
+
+
+def test_the_app_is_given_the_words_that_ask_for_a_run(tmp_path):
+    payload = api.run_request_payload(
+        with_proposal(tmp_path),
+        {"number": 1, "session_ids": ["nope", "id-1"]},
+    )
+
+    assert payload["ok"] is True
+    assert payload["number"] == 1
+    assert "Run proposed command #1 now with the terminal tool" in (
+        payload["text"]
+    )
+    assert "make test" in payload["text"]
+
+
+def test_asking_for_the_words_sends_nothing_and_marks_nothing(tmp_path):
+    built = with_proposal(tmp_path)
+
+    api.run_request_payload(built, {"number": 1, "session_ids": ["id-1"]})
+
+    assert built.proposals.get("id-1", 1).status == "pending"
+
+
+def test_a_sent_command_is_remembered_as_sent(tmp_path):
+    built = with_proposal(tmp_path)
+
+    payload = api.run_sent_payload(
+        built,
+        {"number": 1, "session_ids": ["id-1"]},
+    )
+
+    assert payload == {"ok": True, "api_version": api.API_VERSION, "number": 1}
+    assert built.proposals.get("id-1", 1).status == "sent"
+
+
+@pytest.mark.parametrize("route", [
+    api.run_request_payload,
+    api.run_sent_payload,
+])
+def test_a_command_another_session_proposed_is_not_found(tmp_path, route):
+    payload = route(
+        with_proposal(tmp_path),
+        {"number": 1, "session_ids": ["someone-else"]},
+    )
+
+    assert payload["ok"] is False
+    assert "no proposed command #1" in payload["error"]
+
+
+@pytest.mark.parametrize("body", [
+    None,
+    {},
+    {"number": "1", "session_ids": ["id-1"]},
+    {"number": True, "session_ids": ["id-1"]},
+    {"number": 0, "session_ids": ["id-1"]},
+    {"number": 1.0, "session_ids": ["id-1"]},
+])
+def test_a_run_has_to_name_its_command_by_number(tmp_path, body):
+    payload = api.run_request_payload(with_proposal(tmp_path), body)
+
+    assert payload["ok"] is False
+    assert "by its number" in payload["error"]
+
+
+def test_the_status_says_the_host_has_the_words_for_run(tmp_path):
+    assert api.status_payload(build(tmp_path), {})["run_from_app"] is True
+
+
 class Switchboard:
     """A profile's terminal backend, standing in for Hermes' settings."""
 
