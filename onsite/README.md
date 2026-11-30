@@ -60,9 +60,13 @@ is what you would type after `ssh`. Leave off `--apply` to see the
 settings without writing them. The second turns onsite on for new
 sessions. The third is for commands the agent proposes and waits
 on: it lets `/run`, and the Run button in the desktop app, hand one
-to the agent. The fourth should show each computer as `up`. In Hermes
-Desktop, the first can also be done under Settings, Plugins, Onsite,
-then Machines.
+to the agent. The fourth should show each computer as `up`.
+
+In Hermes Desktop the first two need no command and no way in to the
+server. Open Settings, Plugins, Onsite and click "Add a machine". If
+the server has no key your computer accepts, "Make a key on the
+server" makes one and shows one line to run on your own computer.
+Saving the first machine turns onsite on.
 
 To start work, open a folder on your computer. Use one that exists
 there. From a terminal on the server, `hermes onsite open
