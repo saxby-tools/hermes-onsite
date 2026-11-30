@@ -10,7 +10,8 @@
  *   3. RUN CARD        the same Run and Copy, inline in the transcript
  *   4. NEW SESSION     start a session on a machine, in the folder
  *                      where its disk is mounted, from the pane
- *   5. MACHINES PAGE   add, edit, test and remove machines, in Settings
+ *   5. SETTINGS PAGE   turn onsite on, and add, edit, test and remove
+ *                      machines, for the profile picked on the page
  *
  * The desktop loader takes one plain ESM file. Only three imports
  * resolve, there is no build step, and UI is jsx() calls.
@@ -49,6 +50,10 @@ const PANE_ID = 'pane'
 const POLL_MS = 5000
 const REQUEST_TIMEOUT_MS = 8000
 const COPIED_MS = 1500
+
+// A request for a profile the app is not on may have to start that
+// profile's server first.
+const SCOPED_TIMEOUT_MS = 30000
 
 // Hermes refuses a title that another session already has. A second
 // session on the same machine gets a number after its title. The
@@ -90,13 +95,23 @@ const AREA_DIRECTIVES = 'transcript.directives'
 
 const CHIP_ORDER = 120
 
-// Settings, Plugins: one entry named for the plugin, with its pages
-// folded out beneath it.
+// Settings, Plugins: one entry named for the plugin, and one page.
 const SETTINGS_PAGE_ID = 'onsite'
 const SETTINGS_PAGE_TITLE = 'Onsite'
 const SETTINGS_PAGE_ICON = 'remote'
-const MACHINES_PAGE_ID = 'machines'
-const MACHINES_PAGE_TITLE = 'Machines'
+
+// Where the app's router finds that page.
+const SETTINGS_ROUTE = `/settings?tab=plugins&plugin=${ID}`
+
+// What the host says about the profile as a whole. The same words as
+// the STATE_ names in api.py. An older host says none of them.
+const STATE_OFF = 'off'
+const STATE_EMPTY = 'empty'
+const STATE_BROKEN = 'broken'
+
+// Hermes' own terminal backend, the one a profile has when it names
+// none. The same as PLAIN_BACKEND in runtime.py.
+const PLAIN_BACKEND = 'local'
 
 const KIND_SSH = 'ssh'
 const KIND_LOCAL = 'local'
@@ -127,6 +142,35 @@ const MOUNT_EXAMPLE = '/mnt/onsite/laptop'
 const INPUT_CLASS =
   'w-full rounded border border-(--ui-border) bg-transparent px-2 py-1 ' +
   'text-[0.8125rem]'
+
+// The app's own class for words that say something is wrong. A class
+// the app does not use itself has no styles here: this file is loaded
+// as it is, with no build step. So a field in error gets its border
+// from a style, not from a class.
+const ERROR_TEXT_CLASS = 'text-destructive'
+const ERROR_COLOR = 'var(--color-destructive, #f85149)'
+const GOOD_COLOR = 'var(--ui-success, #3fb950)'
+
+const TONE_ERROR = 'error'
+const TONE_GOOD = 'good'
+const TONE_PLAIN = 'plain'
+
+// The same rule as TARGET_NAME_RE and RESERVED_TARGET_NAMES in
+// config.py. The form says it in plain words before the host has to.
+const NAME_RULE = /^[a-z][a-z0-9-]{0,31}$/
+const RESERVED_NAMES = ['auto']
+const FIRST_NAME = 'laptop'
+
+const PORT_MIN = 1
+const PORT_MAX = 65535
+
+// The order the form shows its fields in. The first one in error
+// takes the keyboard.
+const FIELD_ORDER = ['name', 'host', 'user', 'port', 'key', 'mount']
+
+const REQUIRED_MARK = ' *'
+const REQUIRED_NOTE = 'A field marked * is needed.'
+
 const EMPTY_MACHINE = {
   name: '',
   kind: KIND_SSH,
@@ -138,8 +182,33 @@ const EMPTY_MACHINE = {
   mount: '',
   screen: SCREEN_AUTO,
   isDefault: false,
-  isNew: true
+  wasDefault: false,
+  isNew: true,
+  madeKey: '',
+  keyCard: null
 }
+
+// The app's own chip for its "Applies to" row in Settings, class for
+// class, so the row on this page looks like the one on the app's.
+const CHIP_CLASS =
+  'rounded-full border px-3 py-1 ' +
+  'text-[length:var(--conversation-caption-font-size)] transition'
+const CHIP_ON_CLASS =
+  'border-(--ui-stroke-secondary) bg-(--ui-bg-tertiary) ' +
+  'text-(--ui-text-primary)'
+const CHIP_OFF_CLASS =
+  'border-(--ui-stroke-tertiary) bg-(--ui-bg-quinary) ' +
+  'text-(--ui-text-tertiary) hover:bg-(--chrome-action-hover)'
+
+const DEFAULT_MEANING =
+  'The default machine runs every session whose folder belongs to ' +
+  'no machine.'
+
+// What `ssh` says when the machine would not take the key.
+const KEY_REFUSED = /permission denied/i
+const KEY_NOT_LET_IN =
+  ' The machine has not let the key in yet. Run the line under the ' +
+  'key file on it, then test again.'
 const PANE_WIDTH = '280px'
 
 const TONE_UP = 'up'
@@ -734,6 +803,10 @@ function chipLabel(status) {
     return 'onsite: no answer'
   }
 
+  if (status.state === STATE_OFF) {
+    return 'onsite: off'
+  }
+
   if (!status.ok) {
     return 'onsite: not set up'
   }
@@ -812,16 +885,108 @@ function OnsiteChip() {
 /* 2. COMMANDS PANE                                                    */
 /* ------------------------------------------------------------------ */
 
+function openSettings() {
+  const go = sdk.host?.navigate
+
+  if (typeof go !== 'function') {
+    notify('info', 'Open Settings, then Plugins, then Onsite.')
+
+    return
+  }
+
+  go(SETTINGS_ROUTE)
+}
+
+async function turnOnFromPane() {
+  try {
+    const answer = await send('/use', { on: true })
+
+    if (!answer?.ok) {
+      notify('error', answer?.error || 'Onsite could not be turned on.')
+
+      return
+    }
+
+    notify('success', 'Onsite is on. It applies to sessions started from now.')
+  } catch (error) {
+    notify('error', describeError(error))
+  }
+
+  refresh()
+}
+
+// What the pane says when it has no machine to name, in plain words,
+// with the one next step as a button.
+function problemWords(status) {
+  if (status.state === STATE_OFF) {
+    return (
+      'Onsite is off for this profile, so every command runs on the ' +
+      'Hermes server.'
+    )
+  }
+
+  if (status.state === STATE_EMPTY) {
+    return 'No machine is set up yet.'
+  }
+
+  return statusProblem(status)
+}
+
+function PaneButton({ label, action, onClick }) {
+  return jsx('button', {
+    type: 'button',
+    className: joinClasses(BUTTON_CLASS, 'self-start'),
+    'data-onsite-pane-action': action,
+    onClick,
+    children: label
+  })
+}
+
+function PaneProblem({ status }) {
+  const [busy, setBusy] = useState(false)
+  const canTurnOn = status.state === STATE_OFF && status.can_turn_on
+  // An older host names no state, and its words already say what to do.
+  const canSetUp = Boolean(status.state) && !canTurnOn
+
+  const turnOn = async () => {
+    setBusy(true)
+    await turnOnFromPane()
+    setBusy(false)
+  }
+
+  return jsxs('div', {
+    className: 'flex flex-col gap-2',
+    'data-onsite-problem': status.state || 'unknown',
+    children: [
+      jsx('div', {
+        className: 'whitespace-pre-wrap',
+        children: problemWords(status)
+      }),
+      canTurnOn
+        ? jsx(PaneButton, {
+            label: busy ? 'Turning on…' : 'Turn onsite on',
+            action: 'turn-on',
+            onClick: busy ? undefined : turnOn
+          })
+        : null,
+      canSetUp
+        ? jsx(PaneButton, {
+            label: 'Open the Onsite settings',
+            action: 'settings',
+            onClick: openSettings
+          })
+        : null
+    ]
+  })
+}
+
 function StatusLines({ status }) {
   if (!status) {
     return jsx('div', { className: TEXT_MUTED, children: 'Checking…' })
   }
 
   if (!status.ok) {
-    return jsx('div', {
-      className: 'whitespace-pre-wrap',
-      children: statusProblem(status)
-    })
+    return jsx(PaneProblem, { status })
   }
 
   const rows = [
@@ -1186,7 +1351,13 @@ function PaneMachine({ row }) {
         children: [
           jsx(Dot, { tone: row.connected ? TONE_UP : TONE_DOWN }),
           jsx('span', { children: row.label }),
-          row.default ? jsx('span', { className: TEXT_MUTED, children: '(default)' }) : null,
+          row.default
+            ? jsx('span', {
+                className: TEXT_MUTED,
+                title: DEFAULT_MEANING,
+                children: '· default'
+              })
+            : null,
           row.kind === KIND_SSH
             ? jsx('button', {
                 type: 'button',
@@ -1243,10 +1414,15 @@ function OnsitePane() {
       jsx('div', { className: 'font-medium', children: 'Onsite' }),
       jsx(StatusLines, { status }),
       jsx(PaneMachines, { rows: status?.rows }),
-      jsx('div', {
-        className: joinClasses(TEXT_SMALL, TEXT_MUTED),
-        children: 'Move this session with /onsite <target>.'
-      }),
+      // Only a session that runs somewhere can be moved. The line is
+      // the same size as the rest of the pane, and quieter.
+      status?.ok
+        ? jsx('div', {
+            className: TEXT_MUTED,
+            'data-onsite-move-hint': true,
+            children: 'Move this session with /onsite <target>.'
+          })
+        : null,
       jsx('div', { className: 'font-medium', children: 'Proposed commands' }),
       pending.length === 0
         ? jsx('div', {
@@ -1318,10 +1494,181 @@ function RunCard({ attrs, sessionId, streaming }) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 5. MACHINES PAGE                                                    */
+/* 5. SETTINGS PAGE                                                    */
 /* ------------------------------------------------------------------ */
 
-function machineToForm(name, block, isDefault) {
+// The app's own door to the Hermes server. The SDK's `rest` goes to
+// the profile the app is on and takes no other. The app's own pages
+// name the profile on each request, through this, and a row of
+// profiles on this page can only work the same way. It is not part of
+// the SDK, so it is checked before use, and without it the page edits
+// the app's own profile and says so.
+function appBridge() {
+  const bridge = globalThis.window?.hermesDesktop
+
+  if (typeof bridge?.api !== 'function') {
+    return null
+  }
+
+  return bridge
+}
+
+// The app's name for a profile that has none of its own.
+function profileKey(name) {
+  const text = typeof name === 'string' ? name.trim() : ''
+
+  return text === '' ? DEFAULT_PROFILE : text
+}
+
+function isAppProfile(profile) {
+  if (profile === '') {
+    return true
+  }
+
+  return profileKey(profile) === profileKey(activeProfile())
+}
+
+async function listProfiles() {
+  const list = sdk.host?.profiles?.list
+
+  if (typeof list !== 'function') {
+    return []
+  }
+
+  try {
+    const answer = await list()
+
+    return Array.isArray(answer?.profiles) ? answer.profiles : []
+  } catch (error) {
+    logProblem('profiles', error)
+
+    return []
+  }
+}
+
+function scopedRequest(profile, path, body) {
+  const request = {
+    path: `/api/plugins/${ID}${path}`,
+    method: 'POST',
+    body,
+    timeoutMs: SCOPED_TIMEOUT_MS,
+    profile,
+    // Somebody picked this profile and is waiting, so its server may
+    // start ahead of the app's background work.
+    priority: 'foreground'
+  }
+  const connection = readAtom(hostState().connectionId)
+
+  if (typeof connection === 'string' && connection !== '') {
+    request.connectionId = connection
+  }
+
+  return request
+}
+
+// One request to the plugin's routes, for the profile the page is
+// set to. '' is the profile the app is on.
+async function sendFor(profile, path, body) {
+  const bridge = appBridge()
+
+  if (isAppProfile(profile) || !bridge) {
+    return send(path, body)
+  }
+
+  return logged(LOG_STEP, `host ${path} for ${profile}`, body, () =>
+    bridge.api(scopedRequest(profile, path, body))
+  )
+}
+
+function describeErrorFor(profile, error) {
+  if (isAppProfile(profile)) {
+    return describeError(error)
+  }
+
+  if (!isMissingPlugin(error)) {
+    return errorText(error)
+  }
+
+  return (
+    `The "${profile}" profile has no onsite plugin enabled. Enable ` +
+    'it under Capabilities, Plugins, with that profile picked. Or ' +
+    'pick another profile here.'
+  )
+}
+
+function profileLabel(profile) {
+  const label = String(profile?.display_name ?? '').trim()
+
+  return label || profile?.name || DEFAULT_PROFILE
+}
+
+function ProfileChip({ profile, active, disabled, onPick }) {
+  return jsx('button', {
+    type: 'button',
+    className: joinClasses(CHIP_CLASS, active ? CHIP_ON_CLASS : CHIP_OFF_CLASS),
+    'data-onsite-profile': profile.name,
+    'aria-pressed': active,
+    disabled,
+    onClick: onPick,
+    children: profileLabel(profile)
+  })
+}
+
+// The same row the app's own settings pages have. With one profile
+// there is nothing to pick, and the row is not drawn.
+function ProfileRow({ profiles, picked, busy, onPick }) {
+  const shown = profileKey(picked === '' ? activeProfile() : picked)
+
+  if (profiles.length < 2) {
+    return null
+  }
+
+  if (!appBridge()) {
+    return jsx('div', {
+      className: TEXT_MUTED,
+      'data-onsite-profile-note': true,
+      children:
+        `Changes on this page apply to the "${shown}" profile, the ` +
+        'one picked in the Sessions tab.'
+    })
+  }
+
+  return jsxs('div', {
+    className: 'grid gap-2',
+    'data-onsite-profiles': true,
+    children: [
+      jsx('div', {
+        className: joinClasses(TEXT_SMALL, 'font-medium'),
+        children: 'Applies to'
+      }),
+      jsx('div', {
+        className: 'flex flex-wrap gap-1.5',
+        children: profiles.map(profile =>
+          jsx(
+            ProfileChip,
+            {
+              profile,
+              active: profileKey(profile.name) === shown,
+              disabled: busy,
+              onPick: () => onPick(profile.name)
+            },
+            profile.name
+          )
+        )
+      })
+    ]
+  })
+}
+
+function newMachine(names) {
+  return {
+    ...EMPTY_MACHINE,
+    // A real name, not a grey example that reads as one.
+    name: names.includes(FIRST_NAME) ? '' : FIRST_NAME
+  }
+}
+
+function machineToForm(name, block, isDefault, keyCard) {
   return {
     name,
     kind: block?.kind === KIND_LOCAL ? KIND_LOCAL : KIND_SSH,
@@ -1333,7 +1680,10 @@ function machineToForm(name, block, isDefault) {
     mount: block?.mount ?? '',
     screen: block?.screen ?? SCREEN_AUTO,
     isDefault,
+    wasDefault: isDefault,
     isNew: false,
+    madeKey: keyCard ? block?.key ?? '' : '',
+    keyCard: keyCard ?? null,
     // Settings this form does not show are kept as they were.
     kept: block ?? {}
   }
@@ -1378,24 +1728,476 @@ function describeMachine(block) {
   return `${block?.user ?? '?'}@${block?.host ?? '?'}`
 }
 
-function Field({ label, name, value, onChange, placeholder, disabled }) {
+/* What is wrong with a field, in words, or nothing. ------------------ */
+
+function checkName(form, names) {
+  const name = form.name.trim()
+
+  if (name === '') {
+    return 'Give the machine a name, such as laptop.'
+  }
+
+  if (RESERVED_NAMES.includes(name)) {
+    return `"${name}" is a word onsite keeps for itself. Pick another.`
+  }
+
+  if (!NAME_RULE.test(name)) {
+    return (
+      'Use small letters, digits and hyphens, and start with a ' +
+      'letter. For example: laptop.'
+    )
+  }
+
+  if (form.isNew && names.includes(name)) {
+    return `There is already a machine named "${name}".`
+  }
+
+  return ''
+}
+
+function checkLogin(value, missing) {
+  const text = value.trim()
+
+  if (text === '') {
+    return missing
+  }
+
+  if (text.startsWith('-')) {
+    return 'It cannot start with a hyphen.'
+  }
+
+  return ''
+}
+
+function checkPort(value) {
+  const text = value.trim()
+
+  if (text === '') {
+    return ''
+  }
+
+  const wrong = `A port is a number from ${PORT_MIN} to ${PORT_MAX}.`
+
+  if (!/^[0-9]+$/.test(text)) {
+    return wrong
+  }
+
+  if (Number(text) < PORT_MIN) {
+    return wrong
+  }
+
+  if (Number(text) > PORT_MAX) {
+    return wrong
+  }
+
+  return ''
+}
+
+function checkKey(value) {
+  if (value.includes(',')) {
+    return 'The path to a key cannot have a comma in it.'
+  }
+
+  return ''
+}
+
+function checkMount(value) {
+  const text = value.trim()
+
+  if (text === '') {
+    return ''
+  }
+
+  if (!text.startsWith('/')) {
+    return 'Give the whole path, starting with a slash.'
+  }
+
+  if (text.replace(/\/+$/, '') === '') {
+    return 'It cannot be the top folder of the server.'
+  }
+
+  return ''
+}
+
+// Every field that is wrong, by name. A test of the connection needs
+// no name: nothing is saved under it.
+function checkForm(form, names, forTest) {
+  const found = {
+    name: forTest && form.name.trim() === '' ? '' : checkName(form, names)
+  }
+
+  if (form.kind === KIND_SSH) {
+    found.host = checkLogin(
+      form.host,
+      'Give its address, such as laptop.example or 192.168.1.20.'
+    )
+    found.user = checkLogin(
+      form.user,
+      'Give the account to log in as, such as your user name there.'
+    )
+    found.port = checkPort(form.port)
+    found.key = checkKey(form.key)
+    found.mount = checkMount(form.mount)
+  }
+
+  const errors = {}
+
+  for (const field of FIELD_ORDER) {
+    if (found[field]) {
+      errors[field] = found[field]
+    }
+  }
+
+  return errors
+}
+
+function focusFirstError(errors) {
+  const first = FIELD_ORDER.find(field => errors[field])
+
+  if (!first) {
+    return
+  }
+
+  globalThis.document
+    ?.querySelector(`[data-onsite-field="${first}"]`)
+    ?.focus()
+}
+
+/* The pieces of the page. -------------------------------------------- */
+
+function Note({ note }) {
+  if (!note?.text) {
+    return null
+  }
+
+  if (note.tone === TONE_ERROR) {
+    return jsx('div', {
+      className: joinClasses(ERROR_TEXT_CLASS, 'whitespace-pre-wrap'),
+      style: { color: ERROR_COLOR },
+      role: 'alert',
+      'data-onsite-note': TONE_ERROR,
+      children: note.text
+    })
+  }
+
+  return jsx('div', {
+    className: note.tone === TONE_GOOD ? '' : TEXT_MUTED,
+    style: note.tone === TONE_GOOD ? { color: GOOD_COLOR } : undefined,
+    role: 'status',
+    'data-onsite-note': note.tone,
+    children: note.text
+  })
+}
+
+function FieldLabel({ label, required }) {
+  return jsxs('span', {
+    className: joinClasses(TEXT_SMALL, TEXT_MUTED),
+    children: [
+      label,
+      required
+        ? jsx('span', {
+            'aria-hidden': true,
+            style: { color: ERROR_COLOR },
+            children: REQUIRED_MARK
+          })
+        : null
+    ]
+  })
+}
+
+function FieldError({ name, error }) {
+  if (!error) {
+    return null
+  }
+
+  return jsx('span', {
+    className: joinClasses(TEXT_SMALL, ERROR_TEXT_CLASS),
+    style: { color: ERROR_COLOR },
+    role: 'alert',
+    'data-onsite-error': name,
+    children: error
+  })
+}
+
+function Field({
+  label, name, value, onChange, placeholder, disabled, required, error, hint
+}) {
   return jsxs('label', {
     className: 'flex flex-col gap-1',
     children: [
-      jsx('span', { className: joinClasses(TEXT_SMALL, TEXT_MUTED), children: label }),
+      jsx(FieldLabel, { label, required }),
       jsx('input', {
         className: INPUT_CLASS,
+        style: error ? { borderColor: ERROR_COLOR } : undefined,
         'data-onsite-field': name,
+        'aria-invalid': error ? true : undefined,
+        'aria-required': required ? true : undefined,
         value,
         placeholder,
         disabled,
         onChange: event => onChange(name, event.target.value)
+      }),
+      jsx(FieldError, { name, error }),
+      hint && !error
+        ? jsx('span', {
+            className: joinClasses(TEXT_SMALL, TEXT_MUTED),
+            children: hint
+          })
+        : null
+    ]
+  })
+}
+
+// Whether the form still names the key the server made for it. A
+// person may type another key's path over it.
+function usesMadeKey(form) {
+  if (!form.keyCard) {
+    return false
+  }
+
+  return form.key.trim() === form.madeKey
+}
+
+// The public half of a key the server made, and the one line that
+// lets it in. The line is run by the person, on their own machine.
+function KeyCard({ form }) {
+  const card = form.keyCard
+  const who = form.user.trim() || 'the account above'
+  const where = form.name.trim() || 'that machine'
+
+  if (!usesMadeKey(form)) {
+    return null
+  }
+
+  return jsxs('div', {
+    className: 'flex flex-col gap-1 rounded border border-(--ui-border) p-2',
+    'data-onsite-key-card': true,
+    children: [
+      jsx('div', {
+        children:
+          'The Hermes server has a key for this machine. The private ' +
+          'half stays on the server.'
+      }),
+      jsx('div', {
+        children:
+          `To let it in, run this once in a terminal on ${where}, ` +
+          `logged in as ${who}:`
+      }),
+      jsx('code', { className: CODE_CLASS, children: card.command }),
+      jsxs('div', {
+        className: 'flex items-center gap-2',
+        children: [
+          jsx(CopyButton, { text: card.command }),
+          jsx('span', {
+            className: joinClasses(TEXT_SMALL, TEXT_MUTED),
+            children: 'Then press Test connection.'
+          })
+        ]
       })
     ]
   })
 }
 
-function MachineForm({ form, note, busy, onChange, onSave, onTest, onCancel }) {
+function KeyFields({ form, errors, busy, onChange, onMakeKey }) {
+  const hasCard = usesMadeKey(form)
+
+  return jsxs('div', {
+    className: 'flex flex-col gap-2',
+    children: [
+      jsx(Field, {
+        label: 'Key file on the Hermes server',
+        name: 'key',
+        value: form.key,
+        placeholder: '',
+        error: errors.key,
+        hint:
+          'Leave it empty to use the SSH setup the server already ' +
+          'has. With no way in to the server, let it make a key.',
+        onChange
+      }),
+      hasCard
+        ? null
+        : jsx('button', {
+            type: 'button',
+            className: joinClasses(BUTTON_CLASS, 'self-start'),
+            'data-onsite-make-key': true,
+            disabled: busy,
+            onClick: onMakeKey,
+            children: 'Make a key on the server'
+          }),
+      jsx(KeyCard, { form })
+    ]
+  })
+}
+
+function Select({ label, name, value, options, onChange }) {
+  return jsxs('label', {
+    className: 'flex flex-col gap-1',
+    children: [
+      jsx(FieldLabel, { label }),
+      jsx('select', {
+        className: INPUT_CLASS,
+        'data-onsite-field': name,
+        value,
+        onChange: event => onChange(name, event.target.value),
+        children: options.map(([key, words]) =>
+          jsx('option', { value: key, children: words }, key)
+        )
+      })
+    ]
+  })
+}
+
+function DefaultBox({ form, isFirst, onChange }) {
+  const overSsh = form.kind === KIND_SSH
+  let hint = ''
+
+  if (form.wasDefault) {
+    hint = 'It is the default now. To change that, make another machine the default.'
+  }
+
+  if (isFirst && overSsh && !form.isDefault) {
+    hint =
+      'Left unticked, the Hermes server is added as the default, so ' +
+      'sessions in other folders keep running there.'
+  }
+
+  return jsxs('div', {
+    className: 'flex flex-col gap-1',
+    children: [
+      jsxs('label', {
+        className: 'flex items-center gap-2',
+        children: [
+          jsx('input', {
+            type: 'checkbox',
+            'data-onsite-field': 'isDefault',
+            checked: form.isDefault,
+            disabled: form.wasDefault,
+            onChange: event => onChange('isDefault', event.target.checked)
+          }),
+          jsx('span', {
+            children:
+              'Make it the default: it runs every session whose ' +
+              'folder belongs to no machine'
+          })
+        ]
+      }),
+      hint
+        ? jsx('span', {
+            className: joinClasses(TEXT_SMALL, TEXT_MUTED),
+            'data-onsite-default-hint': true,
+            children: hint
+          })
+        : null
+    ]
+  })
+}
+
+function FormButtons({ overSsh, busy, onSave, onTest, onCancel }) {
+  return jsxs('div', {
+    className: 'flex items-center gap-2',
+    children: [
+      jsx('button', {
+        type: 'button',
+        className: BUTTON_CLASS,
+        'data-onsite-save': true,
+        disabled: busy,
+        onClick: onSave,
+        children: 'Save'
+      }),
+      overSsh
+        ? jsx('button', {
+            type: 'button',
+            className: BUTTON_CLASS,
+            'data-onsite-test': true,
+            disabled: busy,
+            onClick: onTest,
+            children: 'Test connection'
+          })
+        : null,
+      jsx('button', {
+        type: 'button',
+        className: BUTTON_CLASS,
+        disabled: busy,
+        onClick: onCancel,
+        children: 'Cancel'
+      })
+    ]
+  })
+}
+
+function SshFields({ form, errors, busy, onChange, onMakeKey }) {
+  return [
+    jsx(
+      Field,
+      {
+        label: 'Address',
+        name: 'host',
+        value: form.host,
+        placeholder: 'For example: laptop.example',
+        required: true,
+        error: errors.host,
+        onChange
+      },
+      'host'
+    ),
+    jsx(
+      Field,
+      {
+        label: 'Log in as',
+        name: 'user',
+        value: form.user,
+        placeholder: 'For example: you',
+        required: true,
+        error: errors.user,
+        onChange
+      },
+      'user'
+    ),
+    jsx(
+      Field,
+      {
+        label: 'Port',
+        name: 'port',
+        value: form.port,
+        placeholder: '22',
+        error: errors.port,
+        hint: 'Leave it empty for 22.',
+        onChange
+      },
+      'port'
+    ),
+    jsx(KeyFields, { form, errors, busy, onChange, onMakeKey }, 'key'),
+    jsx(
+      Field,
+      {
+        label: MOUNT_LABEL,
+        name: 'mount',
+        value: form.mount,
+        placeholder: `For example: ${MOUNT_EXAMPLE}`,
+        error: errors.mount,
+        onChange
+      },
+      'mount'
+    ),
+    jsx(
+      Select,
+      {
+        label: 'Its screen is reached by',
+        name: 'screen',
+        value: form.screen,
+        options: SCREEN_ROUTES,
+        onChange
+      },
+      'screen'
+    )
+  ]
+}
+
+function MachineForm({
+  form, errors, note, busy, isFirst, onChange, onSave, onTest, onMakeKey,
+  onCancel
+}) {
   const overSsh = form.kind === KIND_SSH
 
   return jsxs('div', {
@@ -1406,156 +2208,47 @@ function MachineForm({ form, note, busy, onChange, onSave, onTest, onCancel }) {
         label: 'Name',
         name: 'name',
         value: form.name,
-        placeholder: 'laptop',
+        placeholder: 'For example: laptop',
         disabled: !form.isNew,
+        required: true,
+        error: errors.name,
+        hint: form.isNew ? 'It is how you and the agent call this machine.' : '',
         onChange
       }),
-      jsxs('label', {
-        className: 'flex flex-col gap-1',
-        children: [
-          jsx('span', {
-            className: joinClasses(TEXT_SMALL, TEXT_MUTED),
-            children: 'Where it is'
-          }),
-          jsxs('select', {
-            className: INPUT_CLASS,
-            'data-onsite-field': 'kind',
-            value: form.kind,
-            onChange: event => onChange('kind', event.target.value),
-            children: [
-              jsx('option', { value: KIND_SSH, children: 'Another machine, over SSH' }),
-              jsx('option', { value: KIND_LOCAL, children: 'The machine Hermes runs on' })
-            ]
-          })
-        ]
+      jsx(Select, {
+        label: 'Where it is',
+        name: 'kind',
+        value: form.kind,
+        options: [
+          [KIND_SSH, 'Another machine, over SSH'],
+          [KIND_LOCAL, 'The machine Hermes runs on']
+        ],
+        onChange
       }),
       overSsh
-        ? jsx(Field, {
-            label: 'Address',
-            name: 'host',
-            value: form.host,
-            placeholder: 'laptop.example',
-            onChange
-          })
-        : null,
-      overSsh
-        ? jsx(Field, {
-            label: 'Log in as',
-            name: 'user',
-            value: form.user,
-            placeholder: 'you',
-            onChange
-          })
-        : null,
-      overSsh
-        ? jsx(Field, {
-            label: 'Port (leave empty for 22)',
-            name: 'port',
-            value: form.port,
-            placeholder: '22',
-            onChange
-          })
-        : null,
-      overSsh
-        ? jsx(Field, {
-            label: 'Key file (leave empty to use your SSH setup)',
-            name: 'key',
-            value: form.key,
-            placeholder: '',
-            onChange
-          })
-        : null,
-      overSsh
-        ? jsx(Field, {
-            label: MOUNT_LABEL,
-            name: 'mount',
-            value: form.mount,
-            placeholder: MOUNT_EXAMPLE,
-            onChange
-          })
-        : null,
-      overSsh
-        ? jsxs('label', {
-            className: 'flex flex-col gap-1',
-            children: [
-              jsx('span', {
-                className: joinClasses(TEXT_SMALL, TEXT_MUTED),
-                children: 'Its screen is reached by'
-              }),
-              jsx('select', {
-                className: INPUT_CLASS,
-                'data-onsite-field': 'screen',
-                value: form.screen,
-                onChange: event => onChange('screen', event.target.value),
-                children: SCREEN_ROUTES.map(([value, label]) =>
-                  jsx('option', { value, children: label }, value)
-                )
-              })
-            ]
-          })
+        ? jsx(SshFields, { form, errors, busy, onChange, onMakeKey })
         : null,
       jsxs('label', {
         className: 'flex flex-col gap-1',
         children: [
-          jsx('span', {
-            className: joinClasses(TEXT_SMALL, TEXT_MUTED),
-            children: 'Folders that belong to it, one a line'
-          }),
+          jsx(FieldLabel, { label: 'Folders that belong to it, one a line' }),
           jsx('textarea', {
             className: INPUT_CLASS,
             'data-onsite-field': 'prefixes',
             rows: 2,
             value: form.prefixes,
-            placeholder: '/home/you/',
+            placeholder: 'For example: /home/you/',
             onChange: event => onChange('prefixes', event.target.value)
           })
         ]
       }),
-      jsxs('label', {
-        className: 'flex items-center gap-2',
-        children: [
-          jsx('input', {
-            type: 'checkbox',
-            'data-onsite-field': 'isDefault',
-            checked: form.isDefault,
-            onChange: event => onChange('isDefault', event.target.checked)
-          }),
-          jsx('span', { children: 'Use it when no folder rule matches' })
-        ]
+      jsx(DefaultBox, { form, isFirst, onChange }),
+      jsx('div', {
+        className: joinClasses(TEXT_SMALL, TEXT_MUTED),
+        children: REQUIRED_NOTE
       }),
-      note
-        ? jsx('div', { className: TEXT_MUTED, role: 'status', children: note })
-        : null,
-      jsxs('div', {
-        className: 'flex items-center gap-2',
-        children: [
-          jsx('button', {
-            type: 'button',
-            className: BUTTON_CLASS,
-            'data-onsite-save': true,
-            disabled: busy,
-            onClick: onSave,
-            children: 'Save'
-          }),
-          overSsh
-            ? jsx('button', {
-                type: 'button',
-                className: BUTTON_CLASS,
-                'data-onsite-test': true,
-                disabled: busy,
-                onClick: onTest,
-                children: 'Test connection'
-              })
-            : null,
-          jsx('button', {
-            type: 'button',
-            className: BUTTON_CLASS,
-            disabled: busy,
-            onClick: onCancel,
-            children: 'Cancel'
-          })
-        ]
-      })
+      jsx(Note, { note }),
+      jsx(FormButtons, { overSsh, busy, onSave, onTest, onCancel })
     ]
   })
 }
@@ -1571,8 +2264,16 @@ function MachineRow({ name, block, isDefault, busy, onEdit, onRemove }) {
           jsx('span', { className: 'font-medium', children: name }),
           jsx('span', {
             className: TEXT_MUTED,
-            children: `  ${describeMachine(block)}${isDefault ? '  (default)' : ''}`
-          })
+            children: `  ${describeMachine(block)}`
+          }),
+          isDefault
+            ? jsx('span', {
+                className: TEXT_MUTED,
+                title: DEFAULT_MEANING,
+                'data-onsite-default': name,
+                children: '  · default'
+              })
+            : null
         ]
       }),
       jsx('button', {
@@ -1596,181 +2297,141 @@ function MachineRow({ name, block, isDefault, busy, onEdit, onRemove }) {
   })
 }
 
-function describeTest(answer) {
+function describeTest(answer, form) {
   if (!answer?.ok) {
-    return answer?.error || 'It could not be tested.'
+    return {
+      tone: TONE_ERROR,
+      text: answer?.error || 'It could not be tested.'
+    }
   }
 
   if (answer.connected) {
-    return `Connected in ${answer.latency_ms} ms.`
+    return {
+      tone: TONE_GOOD,
+      text: `Connected in ${answer.latency_ms} ms.`
+    }
   }
 
-  return `No connection: ${answer.detail || 'no answer'}`
+  const detail = answer.detail || 'no answer'
+  const refused = usesMadeKey(form) && KEY_REFUSED.test(detail)
+
+  return {
+    tone: TONE_ERROR,
+    text: `No connection: ${detail}${refused ? KEY_NOT_LET_IN : ''}`
+  }
 }
 
-// The app's Settings show an "Applies to" row of profiles on its own
-// plugin pages. A plugin's requests go to the app's active profile
-// whatever that row says, so each page names the profile it really
-// edits. The row is not drawn on a plugin's own page in the Hermes
-// this was read against, so the note does not say where it is.
-function describeSettingsProfile() {
-  const profile = activeProfile()
+// What a save did, all of it. The host may have added the Hermes
+// server beside a first machine, and may have turned onsite on.
+function describeSave(answer) {
+  const parts = [`Saved "${answer.saved}".`]
 
-  if (profile === '') {
-    return 'These are the settings of the profile the app is using now.'
+  if (answer.added) {
+    parts.push(
+      `"${answer.added}", the machine Hermes runs on, was added as ` +
+        'the default, so sessions in other folders still run there.'
+    )
+  }
+
+  if (answer.turned_on) {
+    parts.push(
+      'Onsite is now on for this profile. It applies to sessions ' +
+        'started from now.'
+    )
+  }
+
+  return { tone: TONE_GOOD, text: parts.join(' ') }
+}
+
+function describeRemoval(answer) {
+  const parts = [`Removed "${answer.removed}".`]
+
+  if (answer.key_removed) {
+    parts.push(
+      'Its key was deleted from the Hermes server. On that machine, ' +
+        `the line that ends in onsite-${answer.removed} in ` +
+        '~/.ssh/authorized_keys can go too.'
+    )
+  }
+
+  return { tone: TONE_PLAIN, text: parts.join(' ') }
+}
+
+function powerWords(settings) {
+  if (settings.in_use) {
+    return 'Onsite is on for this profile. Sessions started from now use it.'
+  }
+
+  const backend = settings.backend || PLAIN_BACKEND
+
+  if (backend === PLAIN_BACKEND) {
+    return (
+      'Onsite is off for this profile. Every command runs on the ' +
+      'Hermes server.'
+    )
   }
 
   return (
-    `These are the settings of the "${profile}" profile, the one ` +
-    'picked in the Sessions tab. The "Applies to" row in Settings ' +
-    'does not change this page.'
+    `Onsite is off for this profile, which uses the "${backend}" ` +
+    'terminal backend. Turning onsite on takes its place.'
   )
 }
 
-function ProfileNote() {
-  return jsx('div', {
-    className: TEXT_MUTED,
-    'data-onsite-profile-note': true,
-    children: describeSettingsProfile()
-  })
-}
+// The switch. An older host does not say whether onsite is in use,
+// and then there is no switch to draw.
+function PowerRow({ settings, busy, onSwitch }) {
+  const hasMachines = Object.keys(settings?.targets ?? {}).length > 0
 
-function OnsiteHome() {
-  const [settings, setSettings] = useState(null)
-  const [note, setNote] = useState('')
+  if (typeof settings?.in_use !== 'boolean') {
+    return null
+  }
 
-  useEffect(() => {
-    send('/targets', {})
-      .then(answer => {
-        if (!answer?.ok) {
-          setNote(answer?.error || 'The settings could not be read.')
-
-          return
-        }
-
-        setSettings(answer)
-        setNote(answer.problem || '')
-      })
-      .catch(error => setNote(describeError(error)))
-  }, [])
-
-  const names = Object.keys(settings?.targets ?? {})
+  if (!hasMachines) {
+    return null
+  }
 
   return jsxs('div', {
-    className: 'flex max-w-xl flex-col gap-3 text-[0.8125rem]',
-    'data-onsite-home': true,
+    className:
+      'flex items-center gap-2 rounded border border-(--ui-border) p-2',
+    'data-onsite-power': settings.in_use ? 'on' : 'off',
     children: [
-      jsx('div', {
-        children:
-          'Onsite runs a session\'s commands and file edits on the ' +
-          'machine its folder lives on.'
+      jsx(Dot, { tone: settings.in_use ? TONE_UP : TONE_UNKNOWN }),
+      jsx('span', {
+        className: 'min-w-0 flex-1',
+        children: powerWords(settings)
       }),
-      jsx(ProfileNote, {}),
-      names.map(name =>
-        jsxs(
-          'div',
-          {
-            className: 'flex items-center gap-2',
-            'data-onsite-summary': name,
-            children: [
-              jsx('span', { className: 'font-medium', children: name }),
-              jsx('span', {
-                className: TEXT_MUTED,
-                children: describeMachine(settings.targets[name])
-              }),
-              settings.default === name
-                ? jsx('span', { className: TEXT_MUTED, children: '(default)' })
-                : null
-            ]
-          },
-          name
-        )
-      ),
-      settings && names.length === 0
-        ? jsx('div', { className: TEXT_MUTED, children: 'No machines yet.' })
-        : null,
-      note
-        ? jsx('div', { className: TEXT_MUTED, role: 'status', children: note })
-        : null,
-      jsx('div', {
-        className: TEXT_MUTED,
-        children:
-          'Add, change and test machines on the Machines page, under ' +
-          'Onsite in the list on the left.'
+      jsx('button', {
+        type: 'button',
+        className: BUTTON_CLASS,
+        'data-onsite-switch': settings.in_use ? 'off' : 'on',
+        disabled: busy || Boolean(settings.problem),
+        onClick: () => onSwitch(!settings.in_use),
+        children: settings.in_use ? 'Turn off' : 'Turn on'
       })
     ]
   })
 }
 
-function MachinesPage() {
-  const [settings, setSettings] = useState(null)
-  const [form, setForm] = useState(null)
-  const [note, setNote] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  // One request at a time. Each answer is the whole list again, so
-  // the page always shows what the settings file holds.
-  const ask = async (path, body, done) => {
-    setBusy(true)
-
-    try {
-      done(await send(path, body))
-    } catch (error) {
-      setNote(describeError(error))
-    }
-
-    setBusy(false)
-  }
-
-  const showList = answer => {
-    if (!answer?.ok) {
-      setNote(answer?.error || 'The settings could not be read.')
-
-      return
-    }
-
-    setSettings(answer)
-    setForm(null)
-    setNote(answer.problem || '')
-  }
-
-  useEffect(() => {
-    ask('/targets', {}, showList)
-  }, [])
-
-  const change = (name, value) => setForm({ ...form, [name]: value })
-
-  const save = () =>
-    ask(
-      '/targets/save',
-      {
-        name: form.name.trim(),
-        target: formToTarget(form),
-        default: form.isDefault
-      },
-      showList
-    )
-
-  const test = () =>
-    ask(
-      '/targets/test',
-      { name: form.name.trim(), target: formToTarget(form) },
-      answer => setNote(describeTest(answer))
-    )
-
+function MachineList({ settings, busy, onEdit, onRemove }) {
   const names = Object.keys(settings?.targets ?? {})
 
+  if (!settings) {
+    return null
+  }
+
+  if (names.length === 0) {
+    return jsx('div', {
+      className: TEXT_MUTED,
+      'data-onsite-empty': true,
+      children:
+        'No machines yet. Add the computer you sit at, and sessions ' +
+        'opened in its folders run there.'
+    })
+  }
+
   return jsxs('div', {
-    className: 'flex max-w-xl flex-col gap-3 text-[0.8125rem]',
-    'data-onsite-machines': true,
+    className: 'flex flex-col gap-2',
     children: [
-      jsx('div', {
-        className: TEXT_MUTED,
-        children:
-          'The machines a session can run on. A session picks one from ' +
-          'the folder it is opened in.'
-      }),
-      jsx(ProfileNote, {}),
       names.map(name =>
         jsx(
           MachineRow,
@@ -1779,44 +2440,262 @@ function MachinesPage() {
             block: settings.targets[name],
             isDefault: settings.default === name,
             busy,
-            onEdit: () => {
-              setNote('')
-              setForm(
-                machineToForm(name, settings.targets[name], settings.default === name)
-              )
-            },
-            onRemove: () => ask('/targets/remove', { name }, showList)
+            onEdit: () => onEdit(name),
+            onRemove: () => onRemove(name)
           },
           name
         )
       ),
+      jsx('div', {
+        className: joinClasses(TEXT_SMALL, TEXT_MUTED),
+        'data-onsite-default-meaning': true,
+        children: DEFAULT_MEANING
+      })
+    ]
+  })
+}
+
+function SettingsPage() {
+  const [profile, setProfile] = useState('')
+  const [profiles, setProfiles] = useState([])
+  const [settings, setSettings] = useState(null)
+  const [form, setForm] = useState(null)
+  const [errors, setErrors] = useState({})
+  const [note, setNote] = useState(null)
+  const [busy, setBusy] = useState(false)
+
+  const names = Object.keys(settings?.targets ?? {})
+
+  // One request at a time. Each answer to a save is the whole list
+  // again, so the page always shows what the settings file holds.
+  const ask = async (path, body, done) => {
+    setBusy(true)
+
+    try {
+      done(await sendFor(profile, path, body))
+    } catch (error) {
+      setNote({ tone: TONE_ERROR, text: describeErrorFor(profile, error) })
+    }
+
+    setBusy(false)
+  }
+
+  const failed = (answer, fallback) => {
+    if (answer?.ok) {
+      return false
+    }
+
+    setNote({ tone: TONE_ERROR, text: answer?.error || fallback })
+
+    return true
+  }
+
+  const showList = answer => {
+    if (failed(answer, 'The settings could not be read.')) {
+      return
+    }
+
+    setSettings(answer)
+    setForm(null)
+    setErrors({})
+    setNote(answer.problem ? { tone: TONE_ERROR, text: answer.problem } : null)
+  }
+
+  useEffect(() => {
+    listProfiles().then(setProfiles)
+  }, [])
+
+  useEffect(() => {
+    setSettings(null)
+    ask('/targets', {}, showList)
+  }, [profile])
+
+  // A change to a field takes its own error away, and no other.
+  const change = (name, value) => {
+    setForm({ ...form, [name]: value })
+    setErrors({ ...errors, [name]: '' })
+  }
+
+  // True when the form may go to the host. If not, the fields say
+  // why and the first of them takes the keyboard.
+  const formIsSound = forTest => {
+    const found = checkForm(form, names, forTest)
+
+    setErrors(found)
+
+    if (Object.keys(found).length === 0) {
+      return true
+    }
+
+    setNote({
+      tone: TONE_ERROR,
+      text: 'Not saved yet. Fix the fields marked above.'
+    })
+    focusFirstError(found)
+
+    return false
+  }
+
+  const save = () => {
+    if (!formIsSound(false)) {
+      return
+    }
+
+    ask(
+      '/targets/save',
+      {
+        name: form.name.trim(),
+        target: formToTarget(form),
+        default: form.isDefault
+      },
+      answer => {
+        if (failed(answer, 'The machine could not be saved.')) {
+          return
+        }
+
+        showList(answer)
+        setNote(answer.saved ? describeSave(answer) : null)
+        refresh()
+      }
+    )
+  }
+
+  const test = () => {
+    if (!formIsSound(true)) {
+      return
+    }
+
+    ask(
+      '/targets/test',
+      { name: form.name.trim(), target: formToTarget(form) },
+      answer => setNote(describeTest(answer, form))
+    )
+  }
+
+  const makeKey = () => {
+    const wrong = checkName(form, names)
+
+    if (wrong) {
+      setErrors({ ...errors, name: wrong })
+      setNote({
+        tone: TONE_ERROR,
+        text: 'A key is made for a machine by its name. Fix the name first.'
+      })
+      focusFirstError({ name: wrong })
+
+      return
+    }
+
+    ask('/keys/make', { name: form.name.trim() }, answer => {
+      if (failed(answer, 'The key could not be made.')) {
+        return
+      }
+
+      setForm({
+        ...form,
+        key: answer.key,
+        madeKey: answer.key,
+        keyCard: { public: answer.public, command: answer.command }
+      })
+      setNote(null)
+    })
+  }
+
+  const remove = name =>
+    ask('/targets/remove', { name }, answer => {
+      if (failed(answer, 'The machine could not be removed.')) {
+        return
+      }
+
+      showList(answer)
+      setNote(answer.removed ? describeRemoval(answer) : null)
+      refresh()
+    })
+
+  const flip = on =>
+    ask('/use', { on }, answer => {
+      if (failed(answer, 'Onsite could not be switched.')) {
+        return
+      }
+
+      setSettings({
+        ...settings,
+        in_use: answer.in_use,
+        backend: answer.backend
+      })
+      setNote({
+        tone: on ? TONE_GOOD : TONE_PLAIN,
+        text: on
+          ? 'Onsite is on. It applies to sessions started from now.'
+          : 'Onsite is off. It applies to sessions started from now.'
+      })
+      refresh()
+    })
+
+  const edit = name => {
+    setNote(null)
+    setErrors({})
+    setForm(
+      machineToForm(
+        name,
+        settings.targets[name],
+        settings.default === name,
+        settings.keys?.[name]
+      )
+    )
+  }
+
+  const pick = name => {
+    setForm(null)
+    setErrors({})
+    setNote(null)
+    setProfile(isAppProfile(name) ? '' : name)
+  }
+
+  return jsxs('div', {
+    className: 'flex max-w-xl flex-col gap-3 text-[0.8125rem]',
+    'data-onsite-settings': true,
+    children: [
+      jsx('div', {
+        children:
+          'Onsite runs a session\'s commands and file edits on the ' +
+          'machine its folder lives on. A session picks its machine ' +
+          'from the folder it is opened in.'
+      }),
+      jsx(ProfileRow, { profiles, picked: profile, busy, onPick: pick }),
+      jsx(PowerRow, { settings, busy, onSwitch: flip }),
+      jsx('div', { className: 'font-medium', children: 'Machines' }),
+      jsx(MachineList, { settings, busy, onEdit: edit, onRemove: remove }),
       form
         ? jsx(MachineForm, {
             form,
+            errors,
             note,
             busy,
+            isFirst: names.length === 0,
             onChange: change,
             onSave: save,
             onTest: test,
+            onMakeKey: makeKey,
             onCancel: () => {
               setForm(null)
-              setNote('')
+              setErrors({})
+              setNote(null)
             }
           })
         : jsx('button', {
             type: 'button',
             className: joinClasses(BUTTON_CLASS, 'self-start'),
             'data-onsite-add': true,
-            disabled: busy,
+            disabled: busy || !settings,
             onClick: () => {
-              setNote('')
-              setForm({ ...EMPTY_MACHINE, isDefault: names.length === 0 })
+              setNote(null)
+              setErrors({})
+              setForm(newMachine(names))
             },
             children: 'Add a machine'
           }),
-      !form && note
-        ? jsx('div', { className: TEXT_MUTED, role: 'status', children: note })
-        : null
+      form ? null : jsx(Note, { note })
     ]
   })
 }
@@ -1875,21 +2754,14 @@ export default {
       }
     })
 
-    // 5. SETTINGS. One entry, Onsite, with the Machines page under
-    // it. Older apps have no settings pages; the machines can still
-    // be set up with `hermes onsite init`.
+    // 5. SETTINGS. One entry, Onsite, and one page. Older apps have
+    // no settings pages; the machines can still be set up with
+    // `hermes onsite init`.
     ctx.registerSettingsPage?.({
       id: SETTINGS_PAGE_ID,
       title: SETTINGS_PAGE_TITLE,
       icon: SETTINGS_PAGE_ICON,
-      render: () => jsx(OnsiteHome, {}),
-      children: [
-        {
-          id: MACHINES_PAGE_ID,
-          title: MACHINES_PAGE_TITLE,
-          render: () => jsx(MachinesPage, {})
-        }
-      ]
+      render: () => jsx(SettingsPage, {})
     })
 
     // Status comes from a live probe on the host each time. Nothing

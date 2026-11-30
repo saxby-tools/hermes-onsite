@@ -1218,13 +1218,16 @@ test('a disk that could not be mounted is said beside its machine', { skip: SKIP
 })
 
 /* ------------------------------------------------------------------ */
-/* 5. MACHINES PAGE                                                    */
+/* 5. SETTINGS PAGE                                                    */
 /* ------------------------------------------------------------------ */
 
 const SAVED = {
   ok: true,
   default: 'mac',
   problem: '',
+  in_use: true,
+  backend: 'onsite',
+  keys: {},
   targets: {
     laptop: {
       kind: 'ssh',
@@ -1237,12 +1240,27 @@ const SAVED = {
   }
 }
 
-async function openMachines() {
+const NOTHING_YET = { ...SAVED, default: null, targets: {}, in_use: false, backend: '' }
+
+const KEY_PATH = '/opt/data/plugin-data/onsite/keys/laptop'
+const KEY_CARD = {
+  public: 'ssh-ed25519 AAAAexample onsite-laptop',
+  command: "echo 'ssh-ed25519 AAAAexample onsite-laptop' >> ~/.ssh/authorized_keys"
+}
+
+const TWO_PROFILES = {
+  profiles: [
+    { name: 'default', is_default: true },
+    { name: 'buster', display_name: 'Buster' }
+  ]
+}
+
+async function openSettings(saved = SAVED, prepare = () => {}) {
   const made = await setup()
 
-  made.backend.routes['/targets'] = () => SAVED
-  made.backend.routes['/targets/save'] = () => SAVED
-  made.backend.routes['/targets/remove'] = () => SAVED
+  made.backend.routes['/targets'] = () => saved
+  made.backend.routes['/targets/save'] = () => saved
+  made.backend.routes['/targets/remove'] = () => saved
   made.backend.routes['/targets/test'] = () => ({
     ok: true,
     connected: true,
@@ -1250,92 +1268,73 @@ async function openMachines() {
     latency_ms: 41
   })
 
+  prepare(made)
+
   const page = made.made.pages[0]
-  const machines = page.children[0]
-  const box = await made.mount(machines.render())
+  const box = await made.mount(page.render())
 
   await made.settle()
 
-  return { ...made, box, machines, page }
+  return { ...made, box, page }
+}
+
+function sentTo(made, route) {
+  return made.requests.filter(([asked]) => asked === route)
+}
+
+function field(box, name) {
+  return box.querySelector(`[data-onsite-field="${name}"]`)
 }
 
 test('it adds one entry to Settings, named for the plugin', { skip: SKIP }, async () => {
-  const { page } = await openMachines()
+  const { page } = await openSettings()
 
   assert.equal(page.id, 'onsite')
   assert.equal(page.title, 'Onsite')
 })
 
-test('Machines is a page under that entry', { skip: SKIP }, async () => {
-  const { machines, page } = await openMachines()
+test('the plugin has one settings page, with no pages under it', { skip: SKIP }, async () => {
+  const { box, made, page } = await openSettings()
 
-  assert.equal(page.children.length, 1)
-  assert.equal(machines.id, 'machines')
-  assert.equal(machines.title, 'Machines')
-})
-
-test('the entry itself opens on a summary of the machines', { skip: SKIP }, async () => {
-  const { mount, page, settle } = await openMachines()
-  const home = await mount(page.render())
-
-  await settle()
-
-  const rows = [...home.querySelectorAll('[data-onsite-summary]')]
-
-  assert.deepEqual(rows.map(row => row.getAttribute('data-onsite-summary')), ['laptop', 'mac'])
-  assert.match(rows[1].textContent, /Hermes server.*\(default\)/)
-  assert.equal(home.querySelector('[data-onsite-edit]'), null)
-  assert.match(home.textContent, /on the Machines page/)
-})
-
-test('each settings page names the profile it really edits', { skip: SKIP }, async () => {
-  const { host, machines, mount, page, settle } = await openMachines()
-
-  host.state.profile = atom('buster')
-
-  const home = await mount(page.render())
-  const list = await mount(machines.render())
-
-  await settle()
-
-  for (const box of [home, list]) {
-    const note = box.querySelector('[data-onsite-profile-note]')
-
-    assert.match(note.textContent, /settings of the "buster" profile/)
-    assert.match(note.textContent, /"Applies to" row in Settings does not change this page/)
-  }
-})
-
-test('with no profile known, the page still says whose settings these are', { skip: SKIP }, async () => {
-  const { box } = await openMachines()
-  const note = box.querySelector('[data-onsite-profile-note]')
-
-  assert.match(note.textContent, /profile the app is using now/)
+  assert.equal(made.pages.length, 1)
+  assert.equal(page.children, undefined)
+  assert.notEqual(box.querySelector('[data-onsite-add]'), null)
 })
 
 test('the page lists the machines in the settings', { skip: SKIP }, async () => {
-  const { box } = await openMachines()
+  const { box } = await openSettings()
   const rows = [...box.querySelectorAll('[data-onsite-machine]')]
 
   assert.deepEqual(rows.map(row => row.getAttribute('data-onsite-machine')), ['laptop', 'mac'])
   assert.match(rows[0].textContent, /dev@laptop\.example/)
-  assert.match(rows[1].textContent, /Hermes server.*\(default\)/)
+  assert.match(rows[1].textContent, /Hermes server/)
+})
+
+test('the page says what the default machine is for', { skip: SKIP }, async () => {
+  const { box } = await openSettings()
+
+  assert.notEqual(box.querySelector('[data-onsite-default="mac"]'), null)
+  assert.equal(box.querySelector('[data-onsite-default="laptop"]'), null)
+  assert.match(
+    box.querySelector('[data-onsite-default-meaning]').textContent,
+    /runs every session whose folder belongs to no machine/
+  )
 })
 
 test('the default machine cannot be removed from the page', { skip: SKIP }, async () => {
-  const { box } = await openMachines()
+  const { box } = await openSettings()
 
   assert.equal(box.querySelector('[data-onsite-remove="mac"]').disabled, true)
   assert.equal(box.querySelector('[data-onsite-remove="laptop"]').disabled, false)
 })
 
 test('saving keeps the settings the form does not show', { skip: SKIP }, async () => {
-  const { box, click, made } = await openMachines()
+  const { box, click, made } = await openSettings()
 
   await click(box.querySelector('[data-onsite-edit="laptop"]'))
 
-  assert.equal(box.querySelector('[data-onsite-field="host"]').value, 'laptop.example')
-  assert.equal(box.querySelector('[data-onsite-field="name"]').disabled, true)
+  assert.equal(field(box, 'host').value, 'laptop.example')
+  assert.equal(field(box, 'name').disabled, true)
 
   await click(box.querySelector('[data-onsite-save]'))
 
@@ -1356,16 +1355,107 @@ test('saving keeps the settings the form does not show', { skip: SKIP }, async (
   })
 })
 
+test('the fields a machine cannot do without are marked', { skip: SKIP }, async () => {
+  const { box, click } = await openSettings()
+
+  await click(box.querySelector('[data-onsite-add]'))
+
+  for (const name of ['name', 'host', 'user']) {
+    assert.equal(field(box, name).getAttribute('aria-required'), 'true')
+    assert.match(field(box, name).closest('label').textContent, /\*/)
+  }
+
+  assert.equal(field(box, 'port').getAttribute('aria-required'), null)
+  assert.match(box.querySelector('[data-onsite-form]').textContent, /marked \* is needed/)
+})
+
+test('a new machine starts with a real name, not a grey example', { skip: SKIP }, async () => {
+  const { box, click } = await openSettings(NOTHING_YET)
+
+  await click(box.querySelector('[data-onsite-add]'))
+
+  assert.equal(field(box, 'name').value, 'laptop')
+})
+
+test('a second machine is not given a name that is taken', { skip: SKIP }, async () => {
+  const { box, click } = await openSettings()
+
+  await click(box.querySelector('[data-onsite-add]'))
+
+  assert.equal(field(box, 'name').value, '')
+})
+
+test('a form with gaps is not sent, and each gap says what it wants', { skip: SKIP }, async () => {
+  const { box, choose, click, made } = await openSettings(NOTHING_YET)
+
+  await click(box.querySelector('[data-onsite-add]'))
+  await choose(field(box, 'name'), '')
+  await click(box.querySelector('[data-onsite-save]'))
+
+  assert.deepEqual(sentTo(made, '/targets/save'), [])
+
+  for (const name of ['name', 'host', 'user']) {
+    assert.equal(field(box, name).getAttribute('aria-invalid'), 'true')
+    assert.notEqual(box.querySelector(`[data-onsite-error="${name}"]`), null)
+  }
+
+  assert.match(
+    box.querySelector('[data-onsite-error="name"]').textContent,
+    /Give the machine a name/
+  )
+  assert.match(box.querySelector('[data-onsite-note="error"]').textContent, /Not saved yet/)
+  assert.equal(document.activeElement, field(box, 'name'))
+})
+
+test('typing in a field takes its own error away, and no other', { skip: SKIP }, async () => {
+  const { box, choose, click } = await openSettings()
+
+  await click(box.querySelector('[data-onsite-add]'))
+  await click(box.querySelector('[data-onsite-save]'))
+  await choose(field(box, 'host'), 'laptop.example')
+
+  assert.equal(box.querySelector('[data-onsite-error="host"]'), null)
+  assert.notEqual(box.querySelector('[data-onsite-error="user"]'), null)
+})
+
+test('a name the host would refuse is said in plain words first', { skip: SKIP }, async () => {
+  const { box, choose, click, made } = await openSettings()
+
+  await click(box.querySelector('[data-onsite-add]'))
+
+  for (const [name, words] of [
+    ['My Laptop', /small letters, digits and hyphens/],
+    ['auto', /keeps for itself/],
+    ['mac', /already a machine named "mac"/]
+  ]) {
+    await choose(field(box, 'name'), name)
+    await click(box.querySelector('[data-onsite-save]'))
+
+    assert.match(box.querySelector('[data-onsite-error="name"]').textContent, words)
+  }
+
+  assert.deepEqual(sentTo(made, '/targets/save'), [])
+})
+
+test('a port that is not a port is caught before the host is asked', { skip: SKIP }, async () => {
+  const { box, choose, click, made } = await openSettings()
+
+  await click(box.querySelector('[data-onsite-edit="laptop"]'))
+  await choose(field(box, 'port'), '70000')
+  await click(box.querySelector('[data-onsite-test]'))
+
+  assert.match(box.querySelector('[data-onsite-error="port"]').textContent, /from 1 to 65535/)
+  assert.deepEqual(sentTo(made, '/targets/test'), [])
+})
+
 test('a machine can be given a folder for its files', { skip: SKIP }, async () => {
-  const { box, choose, click, made } = await openMachines()
+  const { box, choose, click, made } = await openSettings()
 
   await click(box.querySelector('[data-onsite-edit="laptop"]'))
 
-  const field = box.querySelector('[data-onsite-field="mount"]')
+  assert.equal(field(box, 'mount').value, '')
 
-  assert.equal(field.value, '')
-
-  await choose(field, '/mnt/onsite/laptop')
+  await choose(field(box, 'mount'), '/mnt/onsite/laptop')
   await click(box.querySelector('[data-onsite-save]'))
 
   const [, options] = made.requests.find(([route]) => route === '/targets/save')
@@ -1374,23 +1464,21 @@ test('a machine can be given a folder for its files', { skip: SKIP }, async () =
 })
 
 test('the machine Hermes runs on has no folder for its files', { skip: SKIP }, async () => {
-  const { box, click } = await openMachines()
+  const { box, click } = await openSettings()
 
   await click(box.querySelector('[data-onsite-edit="mac"]'))
 
-  assert.equal(box.querySelector('[data-onsite-field="mount"]'), null)
+  assert.equal(field(box, 'mount'), null)
 })
 
 test('a machine can be set to use its own screen sharing', { skip: SKIP }, async () => {
-  const { box, choose, click, made } = await openMachines()
+  const { box, choose, click, made } = await openSettings()
 
   await click(box.querySelector('[data-onsite-edit="laptop"]'))
 
-  const field = box.querySelector('[data-onsite-field="screen"]')
+  assert.equal(field(box, 'screen').value, 'auto')
 
-  assert.equal(field.value, 'auto')
-
-  await choose(field, 'sharing')
+  await choose(field(box, 'screen'), 'sharing')
   await click(box.querySelector('[data-onsite-save]'))
 
   const [, options] = made.requests.find(([route]) => route === '/targets/save')
@@ -1399,11 +1487,11 @@ test('a machine can be set to use its own screen sharing', { skip: SKIP }, async
 })
 
 test('the machine Hermes runs on has no screen setting', { skip: SKIP }, async () => {
-  const { box, click, made } = await openMachines()
+  const { box, click, made } = await openSettings()
 
   await click(box.querySelector('[data-onsite-edit="mac"]'))
 
-  assert.equal(box.querySelector('[data-onsite-field="screen"]'), null)
+  assert.equal(field(box, 'screen'), null)
 
   await click(box.querySelector('[data-onsite-save]'))
 
@@ -1413,32 +1501,157 @@ test('the machine Hermes runs on has no screen setting', { skip: SKIP }, async (
 })
 
 test('a machine can be tested before it is saved', { skip: SKIP }, async () => {
-  const { box, click, made } = await openMachines()
+  const { box, click, made } = await openSettings()
 
   await click(box.querySelector('[data-onsite-edit="laptop"]'))
   await click(box.querySelector('[data-onsite-test]'))
 
-  assert.equal(box.querySelector('[role="status"]').textContent, 'Connected in 41 ms.')
-  assert.equal(made.requests.some(([route]) => route === '/targets/save'), false)
+  assert.equal(box.querySelector('[data-onsite-note="good"]').textContent, 'Connected in 41 ms.')
+  assert.deepEqual(sentTo(made, '/targets/save'), [])
 })
 
-test('a refused save keeps the form open and says why', { skip: SKIP }, async () => {
-  const { backend, box, click } = await openMachines()
+test('a refused save keeps the form open and says why, as an alert', { skip: SKIP }, async () => {
+  const { backend, box, click } = await openSettings()
 
   backend.routes['/targets/save'] = () => ({
     ok: false,
-    error: '`laptop.host` is required for an ssh target'
+    error: '`laptop.start` must be a folder on the target'
   })
 
   await click(box.querySelector('[data-onsite-edit="laptop"]'))
   await click(box.querySelector('[data-onsite-save]'))
 
+  const note = box.querySelector('[data-onsite-form] [role="alert"]')
+
   assert.notEqual(box.querySelector('[data-onsite-form]'), null)
-  assert.match(box.querySelector('[role="status"]').textContent, /is required/)
+  assert.match(note.textContent, /must be a folder/)
+})
+
+test('a save says all that the host did with it', { skip: SKIP }, async () => {
+  const { backend, box, choose, click } = await openSettings(NOTHING_YET)
+
+  backend.routes['/targets/save'] = () => ({
+    ...SAVED,
+    saved: 'laptop',
+    added: 'server',
+    turned_on: true
+  })
+
+  await click(box.querySelector('[data-onsite-add]'))
+  await choose(field(box, 'host'), 'laptop.example')
+  await choose(field(box, 'user'), 'dev')
+  await click(box.querySelector('[data-onsite-save]'))
+
+  const note = box.querySelector('[data-onsite-note="good"]').textContent
+
+  assert.equal(box.querySelector('[data-onsite-form]'), null)
+  assert.match(note, /Saved "laptop"/)
+  assert.match(note, /"server", the machine Hermes runs on, was added as the default/)
+  assert.match(note, /Onsite is now on for this profile/)
+})
+
+test('a first machine is not made the default unasked', { skip: SKIP }, async () => {
+  const { box, click, made } = await openSettings(NOTHING_YET)
+
+  await click(box.querySelector('[data-onsite-add]'))
+
+  assert.equal(field(box, 'isDefault').checked, false)
+  assert.match(
+    box.querySelector('[data-onsite-default-hint]').textContent,
+    /the Hermes server is added as the default/
+  )
+  assert.deepEqual(sentTo(made, '/targets/save'), [])
+})
+
+test('the default machine cannot be unticked, and the form says why', { skip: SKIP }, async () => {
+  const { box, click } = await openSettings()
+
+  await click(box.querySelector('[data-onsite-edit="mac"]'))
+
+  assert.equal(field(box, 'isDefault').checked, true)
+  assert.equal(field(box, 'isDefault').disabled, true)
+  assert.match(
+    box.querySelector('[data-onsite-default-hint]').textContent,
+    /make another machine the default/
+  )
+})
+
+test('the server makes a key, and the form shows the line that lets it in', { skip: SKIP }, async () => {
+  const { backend, box, click, made } = await openSettings()
+
+  backend.routes['/keys/make'] = () => ({ ok: true, key: KEY_PATH, ...KEY_CARD })
+
+  await click(box.querySelector('[data-onsite-edit="laptop"]'))
+  await click(box.querySelector('[data-onsite-make-key]'))
+
+  const [[, options]] = sentTo(made, '/keys/make')
+  const card = box.querySelector('[data-onsite-key-card]')
+
+  assert.deepEqual(options.body, { name: 'laptop' })
+  assert.equal(field(box, 'key').value, KEY_PATH)
+  assert.equal(card.querySelector('code').textContent, KEY_CARD.command)
+  assert.match(card.textContent, /private half stays on the server/)
+  assert.match(card.textContent, /on laptop, logged in as dev/)
+  assert.equal(box.querySelector('[data-onsite-make-key]'), null)
+
+  await click(card.querySelector('[data-action="copy"]'))
+
+  assert.deepEqual(made.copied, [KEY_CARD.command])
+})
+
+test('a key is not asked for until the machine has a sound name', { skip: SKIP }, async () => {
+  const { box, click, made } = await openSettings()
+
+  await click(box.querySelector('[data-onsite-add]'))
+  await click(box.querySelector('[data-onsite-make-key]'))
+
+  assert.deepEqual(sentTo(made, '/keys/make'), [])
+  assert.notEqual(box.querySelector('[data-onsite-error="name"]'), null)
+})
+
+test('a machine with a made key shows its line again when edited', { skip: SKIP }, async () => {
+  const saved = {
+    ...SAVED,
+    keys: { laptop: KEY_CARD },
+    targets: { ...SAVED.targets, laptop: { ...SAVED.targets.laptop, key: KEY_PATH } }
+  }
+  const { box, choose, click } = await openSettings(saved)
+
+  await click(box.querySelector('[data-onsite-edit="laptop"]'))
+
+  assert.notEqual(box.querySelector('[data-onsite-key-card]'), null)
+
+  // Another key typed over it is not the server's key any more.
+  await choose(field(box, 'key'), '/home/hermes/.ssh/other')
+
+  assert.equal(box.querySelector('[data-onsite-key-card]'), null)
+})
+
+test('a made key the machine refuses says to run the line first', { skip: SKIP }, async () => {
+  const saved = {
+    ...SAVED,
+    keys: { laptop: KEY_CARD },
+    targets: { ...SAVED.targets, laptop: { ...SAVED.targets.laptop, key: KEY_PATH } }
+  }
+  const { backend, box, click } = await openSettings(saved)
+
+  backend.routes['/targets/test'] = () => ({
+    ok: true,
+    connected: false,
+    detail: 'dev@laptop.example: Permission denied (publickey).'
+  })
+
+  await click(box.querySelector('[data-onsite-edit="laptop"]'))
+  await click(box.querySelector('[data-onsite-test]'))
+
+  const note = box.querySelector('[data-onsite-note="error"]').textContent
+
+  assert.match(note, /Permission denied/)
+  assert.match(note, /has not let the key in yet/)
 })
 
 test('removing a machine asks the host to take it out', { skip: SKIP }, async () => {
-  const { box, click, made } = await openMachines()
+  const { box, click, made } = await openSettings()
 
   await click(box.querySelector('[data-onsite-remove="laptop"]'))
 
@@ -1447,13 +1660,253 @@ test('removing a machine asks the host to take it out', { skip: SKIP }, async ()
   assert.deepEqual(options.body, { name: 'laptop' })
 })
 
+test('removing a machine says its key went with it', { skip: SKIP }, async () => {
+  const { backend, box, click } = await openSettings()
+
+  backend.routes['/targets/remove'] = () => ({
+    ...SAVED,
+    removed: 'laptop',
+    key_removed: true
+  })
+
+  await click(box.querySelector('[data-onsite-remove="laptop"]'))
+
+  const note = box.querySelector('[data-onsite-note]').textContent
+
+  assert.match(note, /Removed "laptop"/)
+  assert.match(note, /ends in onsite-laptop/)
+})
+
 test('the Hermes server has no address fields', { skip: SKIP }, async () => {
-  const { box, click } = await openMachines()
+  const { box, click } = await openSettings()
 
   await click(box.querySelector('[data-onsite-edit="mac"]'))
 
-  assert.equal(box.querySelector('[data-onsite-field="host"]'), null)
+  assert.equal(field(box, 'host'), null)
   assert.equal(box.querySelector('[data-onsite-test]'), null)
+  assert.equal(box.querySelector('[data-onsite-make-key]'), null)
+})
+
+test('with no machine yet the page says so and shows no fault', { skip: SKIP }, async () => {
+  const { box } = await openSettings(NOTHING_YET)
+
+  assert.match(box.querySelector('[data-onsite-empty]').textContent, /No machines yet/)
+  assert.equal(box.querySelector('[data-onsite-note]'), null)
+  assert.equal(box.querySelector('[data-onsite-power]'), null)
+})
+
+test('the page turns onsite off and on for the profile', { skip: SKIP }, async () => {
+  const { backend, box, click, made } = await openSettings()
+
+  backend.routes['/use'] = body => ({
+    ok: true,
+    in_use: body.on,
+    backend: body.on ? 'onsite' : 'local'
+  })
+
+  assert.equal(box.querySelector('[data-onsite-power]').getAttribute('data-onsite-power'), 'on')
+
+  await click(box.querySelector('[data-onsite-switch="off"]'))
+
+  assert.equal(box.querySelector('[data-onsite-power]').getAttribute('data-onsite-power'), 'off')
+  assert.match(box.querySelector('[data-onsite-power]').textContent, /Every command runs on the Hermes server/)
+
+  await click(box.querySelector('[data-onsite-switch="on"]'))
+
+  assert.deepEqual(sentTo(made, '/use').map(([, options]) => options.body), [
+    { on: false },
+    { on: true }
+  ])
+  assert.equal(box.querySelector('[data-onsite-power]').getAttribute('data-onsite-power'), 'on')
+})
+
+test('the switch names the backend that onsite would take the place of', { skip: SKIP }, async () => {
+  const { box } = await openSettings({ ...SAVED, in_use: false, backend: 'docker' })
+
+  assert.match(
+    box.querySelector('[data-onsite-power]').textContent,
+    /uses the "docker" terminal backend/
+  )
+})
+
+test('a host that does not say whether onsite is on gets no switch', { skip: SKIP }, async () => {
+  const older = { ...SAVED }
+
+  delete older.in_use
+
+  const { box } = await openSettings(older)
+
+  assert.equal(box.querySelector('[data-onsite-power]'), null)
+})
+
+test('with one profile the page has no profile row', { skip: SKIP }, async () => {
+  const { box } = await openSettings(SAVED, made => {
+    made.host.profiles = { list: async () => ({ profiles: [TWO_PROFILES.profiles[0]] }) }
+  })
+
+  assert.equal(box.querySelector('[data-onsite-profiles]'), null)
+  assert.equal(box.querySelector('[data-onsite-profile-note]'), null)
+})
+
+test('a profile picked on the page is the one its requests go to', { skip: SKIP }, async () => {
+  const bridged = []
+  const { box, click, made } = await openSettings(SAVED, made => {
+    made.host.profiles = { list: async () => TWO_PROFILES }
+    made.host.state.profile = atom('default')
+    window.hermesDesktop = {
+      api: async request => {
+        bridged.push(request)
+
+        return { ...SAVED, targets: {}, default: null }
+      }
+    }
+  })
+
+  const chips = [...box.querySelectorAll('[data-onsite-profile]')]
+
+  assert.deepEqual(chips.map(chip => chip.textContent), ['default', 'Buster'])
+  assert.equal(chips[0].getAttribute('aria-pressed'), 'true')
+
+  await click(chips[1])
+
+  assert.equal(bridged.length, 1)
+  assert.equal(bridged[0].path, '/api/plugins/onsite/targets')
+  assert.equal(bridged[0].profile, 'buster')
+  assert.equal(bridged[0].method, 'POST')
+  assert.equal(box.querySelector('[data-onsite-profile="buster"]').getAttribute('aria-pressed'), 'true')
+  assert.match(box.querySelector('[data-onsite-empty]').textContent, /No machines yet/)
+
+  // Back on the app's own profile the SDK's door is used again.
+  const before = sentTo(made, '/targets').length
+
+  await click(box.querySelector('[data-onsite-profile="default"]'))
+
+  assert.equal(bridged.length, 1)
+  assert.equal(sentTo(made, '/targets').length, before + 1)
+})
+
+test('a picked profile with no plugin says which profile lacks it', { skip: SKIP }, async () => {
+  const { box, click } = await openSettings(SAVED, made => {
+    made.host.profiles = { list: async () => TWO_PROFILES }
+    made.host.state.profile = atom('default')
+    window.hermesDesktop = {
+      api: async () => {
+        throw new Error('HTTP 404')
+      }
+    }
+  })
+
+  await click(box.querySelector('[data-onsite-profile="buster"]'))
+
+  assert.match(
+    box.querySelector('[data-onsite-note="error"]').textContent,
+    /The "buster" profile has no onsite plugin enabled/
+  )
+})
+
+test('an app with no door to other profiles says whose settings these are', { skip: SKIP }, async () => {
+  const { box } = await openSettings(SAVED, made => {
+    made.host.profiles = { list: async () => TWO_PROFILES }
+    made.host.state.profile = atom('buster')
+  })
+
+  assert.equal(box.querySelector('[data-onsite-profiles]'), null)
+  assert.match(
+    box.querySelector('[data-onsite-profile-note]').textContent,
+    /apply to the "buster" profile/
+  )
+})
+
+/* The pane, when onsite is off or has no machine. -------------------- */
+
+const OFF = {
+  ok: false,
+  state: 'off',
+  can_turn_on: true,
+  backend: 'local',
+  error: 'onsite is set up but turned off for this profile.'
+}
+
+test('a profile with onsite off gets a button, not only a command', { skip: SKIP }, async () => {
+  const { backend, calls, made, mount, settle, click } = await setup()
+
+  backend.status = OFF
+  backend.routes['/use'] = () => {
+    backend.status = UP
+
+    return { ok: true, in_use: true, backend: 'onsite' }
+  }
+
+  const box = await mount(made.contributions.pane.render())
+
+  await settle(made.intervals[0])
+
+  assert.match(box.textContent, /Onsite is off for this profile/)
+  assert.equal(box.querySelector('[data-onsite-move-hint]'), null)
+
+  await click(box.querySelector('[data-onsite-pane-action="turn-on"]'))
+  await settle()
+
+  const [[, options]] = sentTo(made, '/use')
+
+  assert.deepEqual(options.body, { on: true })
+  assert.equal(calls.notify.at(-1).kind, 'success')
+  assert.equal(box.querySelector('[data-onsite-problem]'), null)
+  assert.notEqual(box.querySelector('[data-onsite-move-hint]'), null)
+})
+
+test('the chip says off, not "not set up", when onsite is only off', { skip: SKIP }, async () => {
+  const { backend, made, mount, settle } = await setup()
+  const box = await mount(made.contributions.chip.render())
+
+  backend.status = OFF
+  await settle(made.intervals[0])
+
+  assert.match(box.querySelector('[data-onsite-chip]').textContent, /onsite: off/)
+})
+
+test('with no machine the pane opens the settings page', { skip: SKIP }, async () => {
+  const { backend, host, made, mount, settle, click } = await setup()
+  const went = []
+
+  host.navigate = route => went.push(route)
+  backend.status = { ok: false, state: 'empty', error: 'No machine is set up yet.' }
+
+  const box = await mount(made.contributions.pane.render())
+
+  await settle(made.intervals[0])
+
+  assert.match(box.textContent, /No machine is set up yet/)
+  assert.equal(box.querySelector('[data-onsite-pane-action="turn-on"]'), null)
+
+  await click(box.querySelector('[data-onsite-pane-action="settings"]'))
+
+  assert.deepEqual(went, ['/settings?tab=plugins&plugin=onsite'])
+})
+
+test('an older host that names no state keeps its own words and no button', { skip: SKIP }, async () => {
+  const { backend, made, mount, settle } = await setup()
+
+  backend.status = { ok: false, error: 'onsite is set up but not in use.' }
+
+  const box = await mount(made.contributions.pane.render())
+
+  await settle(made.intervals[0])
+
+  assert.match(box.textContent, /set up but not in use/)
+  assert.equal(box.querySelector('[data-onsite-pane-action]'), null)
+})
+
+test('the line about moving a session is as large as the rest of the pane', { skip: SKIP }, async () => {
+  const { made, mount, settle } = await setup()
+  const box = await mount(made.contributions.pane.render())
+
+  await settle(made.intervals[0])
+
+  const hint = box.querySelector('[data-onsite-move-hint]')
+
+  assert.match(hint.textContent, /Move this session with \/onsite/)
+  assert.doesNotMatch(hint.className, /text-\[0\.6875rem\]/)
 })
 
 test('an app with no settings pages still loads the plugin', { skip: SKIP }, async () => {
