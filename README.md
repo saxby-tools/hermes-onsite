@@ -43,7 +43,7 @@ Site: <https://saxby-tools.github.io/hermes-onsite/>
 | Run commands and edit files on your computer, as you | No | Yes |
 | Ask before risky steps, in the app you are using | Yes, for the server | Yes, the same prompt |
 | Show where the work is happening | No | A chip and a pane in the desktop app |
-| Browse your computer's files and start work in a folder | No | Its real files, in the app's own file tree. Seen in the real app on a test rig. The folder picker has not been |
+| Browse your computer's files and start work in a folder | No | Its real files, in the app's own file tree. "Open project" in the pane picks a folder on your computer. Both seen in the real app on a test rig |
 | Run a proposed command with one click | No | Run cards. Seen in the real app on a test rig, with a scripted model |
 | Use the tools on your computer | No | MCP servers run there |
 | See and use your computer's screen | The server's screen only | Yes, by two routes. Narrowly tested |
@@ -330,8 +330,8 @@ writes to a target's keys. Hermes scans a plugin before it installs
 it and refuses one that carries such a command, with no override.
 That is why the line is in the guide and not on the page.
 
-Step 3 below, for the Run button, still takes a command on the
-host.
+The Run button in the app needs no set-up. Step 3 below is only for
+`/run` typed by hand.
 
 <!-- onsite:notice {"kind": "untested"} -->
 
@@ -392,12 +392,13 @@ change:
 hermes config set terminal.backend onsite
 ```
 
-**3. Let the Run button work.** The agent can propose a command and
-wait. `/run`, or the Run button in the desktop app, then asks it to
-go ahead. Hermes keeps a plugin from putting a message into a chat
-until you allow it. Without this, Run is greyed out in the app, and
-`/run` in the app and the TUI only tells you to ask the agent
-yourself:
+**3. Let `/run` work.** The agent can propose a command and wait.
+The Run button in the desktop app then asks it to go ahead, and needs
+nothing set: your click sends the request as your own message. `/run`
+typed in the app or the TUI is different. There the plugin puts the
+request into the chat, and Hermes keeps a plugin from doing that
+until you allow it. Without this, a typed `/run` only tells you to
+ask the agent yourself:
 
 ```bash
 hermes config set plugins.entries.onsite.allow_gateway_injection true
@@ -514,8 +515,10 @@ You see the target's real files there. Nothing is copied, and a file
 saved there is saved on the target.
 
 Open a session in a folder under the mount and it runs in the real
-folder on the target. There is no set-up. In Hermes Desktop, click
-"New session" beside a machine in the pane. From a terminal:
+folder on the target. There is no set-up. In Hermes Desktop, the
+pane has two buttons under each machine. "New session" starts in the
+machine's start folder. "Open project" lists the machine's folders,
+and opens the one you pick as a project. From a terminal:
 
 ```bash
 hermes onsite open laptop:~/work/site
@@ -614,6 +617,22 @@ started from the project has the folder menu, and its picker opens
 on the target's files. A folder that already has a project keeps
 that project and its name. Seen once in the real app, with a
 project made by hand.
+
+**Any folder as a project.** "Open project" under a machine does
+for a folder on that machine what the app's "Open folder as project"
+does for one on the server. It lists the machine's folders, starting
+where a new session would. Click a folder to go into it, "Up" to go
+back out, and "Open this folder" to open the one you are in. The
+plugin then asks Hermes for a project named after the folder and
+starts a session in it. The list shows each path as it is on the
+machine, not as the server mounted it. It is read through the mount,
+so it shows what the app's file tree will show. Folders whose names
+start with a dot are left out until you tick "Show hidden folders".
+A folder with more than 500 folders in it is cut short.
+
+The plugin lists the folders itself because the app gives a plugin
+no way to open its own picker. That is the one place the plugin
+draws files of its own. It picks a folder and does nothing else.
 
 **When it is mounted.** The first time something asks: the pane
 opening, `hermes onsite open`, or the chip's check for a session
@@ -792,7 +811,7 @@ password. Neither has been tried on a Mac. See
 | Move this session | `/onsite <target>`, back with `/onsite auto`. The agent is told with your next message. | Same, typed in the chat. |
 | Approve a risky command | Hermes' own prompt | Hermes' own prompt. |
 | Run a command the agent proposed | `/run <number>` | Run and Copy buttons, in a pane and in the transcript. |
-| Open a folder on a machine | `hermes onsite open laptop:~/work`, then start `hermes` in the folder it prints | "New session" beside the machine in the pane. The app's own folder picker then opens on its files. |
+| Open a folder on a machine | `hermes onsite open laptop:~/work`, then start `hermes` in the folder it prints | "Open project" under the machine in the pane, then pick the folder. "New session" opens its start folder. |
 | Add or change a machine | Edit `config.yaml`. `hermes onsite init` is for the first set-up: it rewrites the whole list | Settings, Plugins, Onsite, then Machines. |
 | Test a machine | `hermes onsite status` | "Test connection" in the machine's form. |
 
@@ -893,6 +912,7 @@ off" can give it back. The
 mounts themselves are in `~/.local/share/onsite/mount/`, or where
 you name. "New session" adds one entry to the profile's list of
 Projects for each target, through Hermes' own `projects.create`.
+"Open project" adds one for each folder you open with it.
 `hermes onsite screen-install
 --apply` makes one link, `plugins/onsite-screen`, in the profile's
 Hermes home. `hermes onsite mcp --apply` adds an MCP server to the
@@ -918,12 +938,15 @@ never approves anything. The other runs before each turn. After
 `/onsite` moves a session, it adds one note to your next message
 that tells the agent which machine its tools now run on. `/run` puts
 a message into the chat for the agent. In the TUI and the desktop
-app that needs `allow_gateway_injection: true`. It serves seven
-routes to the desktop app under `/api/plugins/onsite/`. Two of them
-write the plugin's own settings and one mounts a target's disk. The
-desktop half adds a status chip, a pane, a run card and two settings
-pages. Once linked and selected, the screen backend is one more
-thing Hermes loads.
+app that needs `allow_gateway_injection: true`. The app's Run button
+puts nothing there itself: it asks the plugin for the words and
+sends them as your own message. It serves 12 routes to the desktop
+app under `/api/plugins/onsite/`. Two write the plugin's own
+settings, one names the profile's terminal backend and one makes a
+key on the server. Two mount a target's disk, and one of those lists
+the folders in a folder there. The desktop half adds a status chip, a
+pane, a run card and one settings page. Once linked and selected, the
+screen backend is one more thing Hermes loads.
 
 **Private Hermes code.** It imports Hermes modules that are not
 plugin API, to reuse Hermes' own SSH, local and screen code. They are
@@ -1040,10 +1063,13 @@ Not yet tested by anyone:
   ways in the real desktop app, for a command a scripted model
   asked for.
 - The app's own folder picker on a mounted disk. The run card, the
-  "New session" button, the Onsite settings page and the app's file
-  tree have been used inside the real Hermes Desktop app, on a test rig
-  with a Linux server in Hermes' own Docker image. Nothing has been
-  tried on Hermes Desktop 0.23.4 by this build.
+  "New session" and "Open project" buttons, the Onsite settings page
+  and the app's file tree have been used inside the real Hermes
+  Desktop app, on a test rig with a Linux server in Hermes' own
+  Docker image. "Open project" and the Run button with no setting
+  have not been used by a person on their own computer, or against a
+  macOS server. Nothing has been tried on Hermes Desktop 0.23.4 by
+  this build.
 - A macOS machine as an SSH target, and `caffeinate`.
 - `hermes plugins install` into a profile on a real server, and the
   desktop app's "Install from Git" with the address for both parts.
