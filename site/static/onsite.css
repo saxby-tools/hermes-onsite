@@ -1558,6 +1558,25 @@ main {
     font-size: var(--size-label);
 }
 
+/* Two buttons joined into one bar, the width of the row they are in. */
+.ui__group {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    flex-basis: 100%;
+    text-align: center;
+}
+
+.ui__group .ui__button:first-child {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+.ui__group .ui__button:last-child {
+    border-left: 0;
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+}
+
 .ui__button-main {
     border-color: var(--shot-text);
     background: var(--shot-text);
