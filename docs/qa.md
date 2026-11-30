@@ -244,8 +244,9 @@ On the laptop, in the desktop app, connected to the gateway.
       the status bar. Open any session.
 - [ ] The status bar shows a chip that starts with `onsite`. Click
       it. A pane opens that reads "Onsite" at the top, with a list
-      of machines. `laptop` has a button beside it, "New session".
-      `mac` has none.
+      of machines. Under `laptop` is one bar of two buttons, "New
+      session" and "Open project". `mac` has none. Drag the pane
+      narrow: the bar stays one line and the name wraps above it.
 - [ ] Click "New session". A new session opens, named for the
       laptop's home folder and the laptop, such as `you on laptop`.
       Its chip reads `onsite: laptop`. Seen on a test rig and once in
@@ -255,6 +256,24 @@ On the laptop, in the desktop app, connected to the gateway.
       fills every time.
 - [ ] Ask that session for `pwd`. It prints your home folder on the
       laptop.
+- [ ] Click "Open project". A list of the folders in your home
+      folder on the laptop opens under the bar, with the folder's
+      path on the laptop above it. No folder whose name starts with
+      a dot is in it. Tick "Show hidden folders" and they are.
+- [ ] Click `Development`, then a project in it. The path line
+      follows. Click "Up" until it reads `/`: the button greys out
+      there.
+- [ ] Go back into a project and click "Open this folder". The list
+      closes and a new session opens, named for the folder and the
+      laptop, such as `app on laptop`. The file tree shows that
+      folder's files. Ask for `pwd`: it prints the folder on the
+      laptop.
+- [ ] Open the command palette. Under Projects there is one named
+      after that folder. Seen on a test rig. **Not yet in a person's
+      own app**, and not against a macOS server.
+- [ ] Go into a folder your account may not read, such as `/root`.
+      A red line under the list says it "could not be read", and the
+      list you were in stays.
 - [ ] Open the app's command palette. Under Projects there is one
       for the laptop's home folder, named `laptop` unless you made
       one for that folder before. Pick it and start a new chat in
@@ -279,19 +298,19 @@ On the laptop, in the desktop app, connected to the gateway.
       the pane. Seen on a test rig, with a scripted model. **Not yet
       with a real model**, which has to copy one line from the tool's
       answer for the card to show.
-- [ ] Click Run. The button reads "Sent" and the command runs after
-      any approval. Click Copy and paste: it is the exact command.
-      Until Nov. 27 the button did nothing in the app but print a
-      hint. If you see that hint with the setting on, the server
-      still runs the older code.
+- [ ] Click Run. The button reads "Sent", a message from you
+      appears in the chat that starts "Run proposed command", and
+      the command runs after any approval. Click Copy and paste: it
+      is the exact command.
 - [ ] Reload the app with the card in view. Its button still reads
       "Sent".
 - [ ] On the host, turn the `/run` setting off: the fourth command of
       "Before you start" with `false` in place of `true`. Ask for
-      another proposed command. Within a few seconds its Run button
-      is greyed out and a line says "Run is off for this profile."
-      Copy still works. Turn the setting back on and Run comes back.
-      Note it if either change needs a restart.
+      another proposed command and click Run. It works as before:
+      the button needs no setting. Type `/run` with the next
+      command's number instead: it answers that this client does not
+      let a plugin hand the agent a message. Turn the setting back
+      on. Seen on a test rig.
 - [ ] Open Settings, then Plugins, then Onsite. It is one page with
       nothing under it in the list on the left. Both machines are
       listed with Edit and Remove buttons. One is marked "default",
@@ -519,7 +538,7 @@ Run these from a clone of the repository, on the host. The rig uses a
 profile named `buster` unless you pass `--profile`, and needs Docker
 and `HERMES_HOME`, as in journey 11.
 
-- [ ] Unit tests: 553 pass and one is skipped. One of them runs
+- [ ] Unit tests: 574 pass and one is skipped. One of them runs
       Hermes' own install scan on the plugin and wants the verdict
       "safe", the only one that installs with no question. It
       borrows the scanner from the same Hermes checkout the desktop
@@ -529,7 +548,7 @@ and `HERMES_HOME`, as in journey 11.
 uv run --no-project --with pytest --with pillow --with cryptography python -m pytest -q
 ```
 
-- [ ] Desktop tests: 95 pass and none is skipped. They borrow React
+- [ ] Desktop tests: 110 pass and none is skipped. They borrow React
       from a Hermes checkout at `~/.hermes/hermes-agent`, or the
       folder named in `HERMES_SRC`. Without one they are skipped, not
       failed.
