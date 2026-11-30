@@ -222,10 +222,12 @@ def format_proposal_result(proposal: Proposal, with_card: bool) -> str:
 
 
 def format_run_request(proposal: Proposal) -> str:
-    """The message `/run N` hands to the agent.
+    """The words that ask the agent to run a proposed command.
 
-    The command goes through the terminal tool like any other, so
-    Hermes' approval prompt still applies to it.
+    `/run N` hands them to the agent. The desktop app's Run button
+    sends the same words as the person's own message. The command
+    goes through the terminal tool like any other, so Hermes'
+    approval prompt still applies to it.
     """
 
     return "\n".join([
