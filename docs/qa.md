@@ -522,7 +522,7 @@ and `HERMES_HOME`, as in journey 11.
 uv run --no-project --with pytest --with pillow --with cryptography python -m pytest -q
 ```
 
-- [ ] Desktop tests: 93 pass and none is skipped. They borrow React
+- [ ] Desktop tests: 94 pass and none is skipped. They borrow React
       from a Hermes checkout at `~/.hermes/hermes-agent`, or the
       folder named in `HERMES_SRC`. Without one they are skipped, not
       failed.
