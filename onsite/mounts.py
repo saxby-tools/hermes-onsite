@@ -391,6 +391,30 @@ def look_for_folder(
         return FOLDER_MISSING
 
 
+def folder_names(folder: Path) -> list[str]:
+    """The names of the folders inside a folder on a mounted target.
+
+    A link to a folder counts as a folder, as it does in a file
+    manager. A name that cannot be read is left out: one broken link
+    must not hide the rest. A folder that cannot be read at all
+    raises `OSError`, for the caller to put into words.
+    """
+
+    names = []
+
+    with os.scandir(folder) as entries:
+        for entry in entries:
+            try:
+                is_folder = entry.is_dir()
+            except OSError:
+                continue
+
+            if is_folder:
+                names.append(entry.name)
+
+    return sorted(names, key=lambda name: (name.lower(), name))
+
+
 def prepare_root(root: Path) -> None:
     """Make the folder to mount on.
 
