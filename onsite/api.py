@@ -3,10 +3,11 @@
 The desktop half asks where a session runs and what the agent has
 proposed. It also edits the list of machines, tests one, and says
 where a machine's disk is mounted on the host, so a session can be
-started in one of its folders. It turns onsite on and off for the
-profile, and makes a key for a machine. Each is answered here so it
-can be tested with no web server. `dashboard/plugin_api.py` only
-wraps them.
+started in one of its folders, and lists the folders in one, so a
+person can pick. It turns onsite on and off for the profile, makes a
+key for a machine, and gives the app the words for its Run button.
+Each is answered here so it can be tested with no web server.
+`dashboard/plugin_api.py` only wraps them.
 
 This module imports nothing from Hermes.
 """
@@ -26,7 +27,11 @@ from .config import check_name
 from .config import parse_config
 from .health import probe_target
 from .mounts import under_mount
+from .paths import TARGET_ROOT
+from .paths import join_target
+from .paths import parent_target
 from .proposals import Proposal
+from .proposals import STATUS_SENT
 from .routing import REASON_MOUNT
 
 
@@ -36,6 +41,10 @@ MAX_IDS = 6
 MAX_ID_CHARS = 512
 MAX_CWD_CHARS = 4096
 MAX_NAME_CHARS = 32
+
+# How many folders one listing names. A folder with more is cut
+# short and the app says so.
+MAX_FOLDERS = 500
 
 # What the app is told about the profile as a whole, so it can offer
 # the one next step and not a wall of words.
@@ -290,6 +299,9 @@ def status_payload(runtime, body: Any, with_targets: bool = False) -> dict:
     payload["api_version"] = API_VERSION
     payload["state"] = state_of(runtime, payload)
     payload["run_allowed"] = runtime.run_allowed()
+    # This host can give the app the words for its Run button, so the
+    # button does not wait on `run_allowed`. See `run_request_payload`.
+    payload["run_from_app"] = True
     payload["mount_error"] = session_mount_problem(
         runtime,
         payload,
@@ -322,6 +334,85 @@ def proposals_payload(runtime, body: Any) -> dict:
             }
 
     return {"api_version": API_VERSION, "items": []}
+
+
+def read_number(body: Any) -> int | None:
+    """The number of the proposed command a request names."""
+
+    if not isinstance(body, dict):
+        return None
+
+    number = body.get("number")
+
+    # True is an int in Python, and it is not a number here.
+    if isinstance(number, bool):
+        return None
+
+    if not isinstance(number, int):
+        return None
+
+    if number < 1:
+        return None
+
+    return number
+
+
+def find_proposal(runtime, body: Any):
+    """The proposed command a request names, the session name it is
+    kept under, and a failure to send back when there is none."""
+
+    number = read_number(body)
+
+    if number is None:
+        return "", None, failure("Name the proposed command by its number.")
+
+    for name in read_ids(body):
+        found = runtime.proposals.get(name, number)
+
+        if found is not None:
+            return name, found, None
+
+    return "", None, failure(
+        f"There is no proposed command #{number} in this session."
+    )
+
+
+def run_request_payload(runtime, body: Any) -> dict:
+    """The words that ask the agent to run a proposed command.
+
+    The app sends them as the person's own message when the person
+    clicks Run. Nothing is put into a chat from here. So the app's
+    button needs no leave from Hermes for a plugin to speak in a
+    chat, which `/run` typed in a terminal still does. The agent
+    runs the command with the terminal tool either way, where
+    Hermes' approval prompt is.
+    """
+
+    _, proposal, problem = find_proposal(runtime, body)
+
+    if problem is not None:
+        return problem
+
+    return {
+        "ok": True,
+        "api_version": API_VERSION,
+        "number": proposal.number,
+        "text": messages.format_run_request(proposal),
+    }
+
+
+def run_sent_payload(runtime, body: Any) -> dict:
+    """Remember that the app sent a proposed command to the agent, so
+    its card reads "Sent" after a reload too."""
+
+    name, proposal, problem = find_proposal(runtime, body)
+
+    if problem is not None:
+        return problem
+
+    runtime.proposals.mark(name, proposal.number, STATUS_SENT)
+
+    return {"ok": True, "api_version": API_VERSION, "number": proposal.number}
 
 
 
@@ -715,3 +806,60 @@ def open_payload(runtime, body: Any) -> dict:
         "path": shown,
     }
 
+
+def folder_rows(shown: str, names: list[str]) -> list[dict[str, str]]:
+    """Each folder with its full path on the target, so the app never
+    joins a path by hand."""
+
+    return [
+        {"name": name, "path": join_target(shown, name)}
+        for name in names[:MAX_FOLDERS]
+    ]
+
+
+def parent_row(shown: str) -> str:
+    """The folder above, or nothing at the top of the disk."""
+
+    if shown == TARGET_ROOT:
+        return ""
+
+    return parent_target(shown)
+
+
+def browse_payload(runtime, body: Any) -> dict:
+    """The folders inside a folder on a machine, so a person can pick
+    one to open as a project. With no folder named, the machine's
+    start folder.
+
+    They are read through the mount, the same way the app's own file
+    tree reads them. So what is listed here is what a session opened
+    there will see.
+    """
+
+    spec, problem = find_ssh_target(runtime, body)
+
+    if problem is not None:
+        return problem
+
+    try:
+        folder, shown = runtime.host_folder(spec, read_folder(body))
+    except mounts.MountError as error:
+        return failure(str(error))
+
+    try:
+        names = mounts.folder_names(folder)
+    except OSError as error:
+        why = error.strerror or str(error)
+
+        return failure(f"{shown} on {spec.label} could not be read: {why}")
+
+    return {
+        "ok": True,
+        "api_version": API_VERSION,
+        "target": spec.name,
+        "cwd": str(folder),
+        "path": shown,
+        "parent": parent_row(shown),
+        "folders": folder_rows(shown, names),
+        "more": len(names) > MAX_FOLDERS,
+    }
