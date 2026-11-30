@@ -118,6 +118,20 @@ def test_target(body: Any = Body(default=None)) -> dict:
     return load_api(package).test_target_payload(runtime, body)
 
 
+@router.post("/use")
+def use(body: Any = Body(default=None)) -> dict:
+    package, runtime = find_runtime()
+
+    return load_api(package).use_payload(runtime, body)
+
+
+@router.post("/keys/make")
+def make_key(body: Any = Body(default=None)) -> dict:
+    package, runtime = find_runtime()
+
+    return load_api(package).make_key_payload(runtime, body)
+
+
 @router.post("/open")
 def open_folder(body: Any = Body(default=None)) -> dict:
     package, runtime = find_runtime()
