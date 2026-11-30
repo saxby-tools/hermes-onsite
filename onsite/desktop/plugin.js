@@ -54,6 +54,18 @@ const SESSION_SOURCE = 'desktop'
 const PROPOSAL_SENT = 'sent'
 const PANE_ID = 'pane'
 
+// The app's own markup for what a person said in the chat, for the
+// row of a tool call, and for the control that opens a closed row.
+// Hermes Desktop draws what a command printed inside that row, and
+// starts the row closed. The plugin kit has no call that opens it,
+// so after a person presses Run the plugin presses the row's own
+// control. If Hermes renames any of these, the row stays closed and
+// nothing else changes. Seen in Hermes Desktop 0.23.2.
+const SAID_BY_PERSON = '[data-slot="aui_user-message-text"]'
+const OUTPUT_ROW = '[data-tool-row]'
+const OUTPUT_CLOSED = 'button[aria-expanded="false"]'
+const OUTPUT_WAIT_MS = 600000
+
 const POLL_MS = 5000
 const REQUEST_TIMEOUT_MS = 8000
 const COPIED_MS = 1500
@@ -435,6 +447,11 @@ let openPanes = 0
 // second session.
 const starting = new Set()
 
+// Set while the page is watched for the row of a command a person
+// pressed Run on. Calling it ends the watch. Only the newest Run is
+// watched.
+let stopOutputWatch = null
+
 // Set in register(). The components need the plugin context to call
 // the host, and they are created outside it.
 let plugin = null
@@ -782,6 +799,96 @@ async function rememberSent(number, ids) {
   refresh()
 }
 
+function listOnPage(selector) {
+  const page = globalThis.document
+
+  if (typeof page?.querySelectorAll !== 'function') {
+    return []
+  }
+
+  return [...page.querySelectorAll(selector)]
+}
+
+function comesAfter(node, earlier) {
+  const where = earlier.compareDocumentPosition(node)
+
+  return (where & globalThis.Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+}
+
+// The row of the first tool call in the reply to the Run message.
+// That call is the command: the message asks for nothing else. The
+// Run message has to be the last thing the person said, so a row in
+// the reply to a later message is never taken for it.
+function findOutputRow(opening) {
+  const said = listOnPage(SAID_BY_PERSON).at(-1)
+
+  if (!said) {
+    return null
+  }
+
+  if (!said.textContent.startsWith(opening)) {
+    return null
+  }
+
+  const row = listOnPage(OUTPUT_ROW).find(item => comesAfter(item, said))
+
+  return row ?? null
+}
+
+// Opens the app's row for a command a person has just pressed Run
+// on, so what it printed is on screen without a second copy in the
+// reply.
+//
+// The app draws the row twice: once while the reply comes in, and
+// again when the reply is done, closed again. So each drawing of
+// the row is pressed, once. A person who closes the row by hand is
+// not fought, because that drawing was already pressed.
+//
+// `words` is the Run message. Its first sentence is how the message
+// is found on the page.
+function openOutputWhenDrawn(words) {
+  const Watcher = globalThis.MutationObserver
+  const opening = String(words).split('.')[0]
+
+  if (typeof Watcher !== 'function') {
+    return
+  }
+
+  stopOutputWatch?.()
+
+  const pressed = new WeakSet()
+  let timer = null
+
+  const watcher = new Watcher(() => {
+    const row = findOutputRow(opening)
+    const control = row?.querySelector(OUTPUT_CLOSED)
+
+    if (!control) {
+      return
+    }
+
+    if (pressed.has(row)) {
+      return
+    }
+
+    pressed.add(row)
+    control.click()
+  })
+
+  stopOutputWatch = () => {
+    watcher.disconnect()
+    globalThis.clearTimeout(timer)
+    stopOutputWatch = null
+  }
+
+  watcher.observe(globalThis.document.body, {
+    childList: true,
+    subtree: true
+  })
+
+  timer = globalThis.setTimeout(stopOutputWatch, OUTPUT_WAIT_MS)
+}
+
 // Asks the agent to run a proposed command, as the person's own
 // message, sent through the app's chat box. The agent then runs it
 // with the terminal tool, so Hermes' approval prompt still applies.
@@ -819,9 +926,12 @@ async function runProposal(number, sessionId) {
     return false
   }
 
-  if (!words.older) {
-    rememberSent(number, ids)
+  if (words.older) {
+    return true
   }
+
+  rememberSent(number, ids)
+  openOutputWhenDrawn(text)
 
   return true
 }

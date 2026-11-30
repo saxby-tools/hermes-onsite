@@ -624,6 +624,140 @@ test('a run card asks for its words under its own chat first', { skip: SKIP }, a
   assert.deepEqual(calls.submit, [['chat-7', RUN_WORDS]])
 })
 
+// The app's page, as far as the plugin reads it after Run: what the
+// person said, and the row of a tool call with the control that
+// opens it.
+function addSaid(words) {
+  const said = document.createElement('span')
+
+  said.setAttribute('data-slot', 'aui_user-message-text')
+  said.textContent = words
+  document.body.appendChild(said)
+
+  return said
+}
+
+function addRow() {
+  const row = document.createElement('div')
+  const control = document.createElement('button')
+
+  row.setAttribute('data-tool-row', '')
+  control.setAttribute('aria-expanded', 'false')
+  control.presses = 0
+
+  control.addEventListener('click', () => {
+    control.presses += 1
+    control.setAttribute('aria-expanded', 'true')
+  })
+
+  row.appendChild(control)
+  document.body.appendChild(row)
+
+  return control
+}
+
+// The plugin watches the page only where the page can be watched.
+// The watch ends on a long timer, which is held here and dropped at
+// the end, so a test does not wait ten minutes for it.
+function watchablePage() {
+  const realTimeout = globalThis.setTimeout
+  const held = []
+
+  globalThis.MutationObserver = window.MutationObserver
+  globalThis.Node = window.Node
+
+  globalThis.setTimeout = (work, wait, ...rest) => {
+    const timer = realTimeout(work, wait, ...rest)
+
+    if (wait >= 60000) {
+      held.push(timer)
+    }
+
+    return timer
+  }
+
+  return () => {
+    held.forEach(timer => clearTimeout(timer))
+    globalThis.setTimeout = realTimeout
+    delete globalThis.MutationObserver
+    delete globalThis.Node
+  }
+}
+
+async function pressRun(ready) {
+  const { backend, click, made, mount, settle } = ready
+
+  backend.proposals = [PROPOSAL]
+  backend.routes['/run/request'] = () => ({ ok: true, number: 1, text: RUN_WORDS })
+  backend.routes['/run/sent'] = () => ({ ok: true, number: 1 })
+  await settle(made.intervals[0])
+
+  const box = await mount(made.contributions.pane.render())
+
+  await click(box.querySelector('[data-action="run"]'))
+}
+
+test('Run opens the row of its command, each time the app draws it', { skip: SKIP }, async () => {
+  const ready = await setup()
+  const restore = watchablePage()
+
+  try {
+    const earlier = addRow()
+
+    await pressRun(ready)
+
+    addSaid(`${RUN_WORDS} Run it exactly as written.`)
+
+    const live = addRow()
+    const second = addRow()
+
+    await ready.settle()
+
+    assert.equal(live.presses, 1)
+    assert.equal(earlier.presses, 0, 'a row from before the message')
+    assert.equal(second.presses, 0, 'only the first call is the command')
+
+    // A person closes it. That drawing is not pressed a second time.
+    live.setAttribute('aria-expanded', 'false')
+    document.body.appendChild(document.createElement('p'))
+    await ready.settle()
+
+    assert.equal(live.presses, 1)
+
+    // The reply ends and the app draws the row again, closed.
+    live.parentElement.remove()
+    second.parentElement.remove()
+
+    const redrawn = addRow()
+
+    await ready.settle()
+
+    assert.equal(redrawn.presses, 1)
+  } finally {
+    restore()
+  }
+})
+
+test('a row under a later message is not opened', { skip: SKIP }, async () => {
+  const ready = await setup()
+  const restore = watchablePage()
+
+  try {
+    await pressRun(ready)
+
+    addSaid(`${RUN_WORDS} Run it exactly as written.`)
+    addSaid('Never mind. List the files.')
+
+    const later = addRow()
+
+    await ready.settle()
+
+    assert.equal(later.presses, 0)
+  } finally {
+    restore()
+  }
+})
+
 test('Run sends nothing when the host knows no such command', { skip: SKIP }, async () => {
   const { backend, calls, click, made, mount, settle } = await setup()
 
