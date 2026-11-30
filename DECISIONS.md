@@ -1778,6 +1778,88 @@ pane's icons and type, "themable/inheritable".
   phase 3, which was not run again: it borrows the `buster` profile,
   which was in use.
 
+### 70. The "Ran" row opens after Run, and the reply is brief
+
+- **His notes.** Nov. 30, later the same day. He would take a page
+  watcher for the "Ran" row, as long as the plugin stays easy for a
+  person to review. If the row could not be opened, the reply
+  should keep the output, fenced, with the tag matched to his
+  shell, a clean exit code left out and the folder not printed
+  twice. He asked what a failed command and a command that waits
+  for typing do, and how that compares to Claude Code, where a
+  command can be handed to the terminal pane.
+- **The row opens.** After a person presses Run, the desktop half
+  watches the page. It finds the Run message, which it sent itself,
+  as the last thing the person said, and takes the first tool row
+  after it. It presses that row's own control. The anchor on the
+  message was his idea. It took the place of matching the row by
+  its words, which fails: the app writes `sleep 4; ls -la` as
+  "sleep 4 + 1 command".
+- **Why it presses twice.** The app draws the row while the reply
+  comes in, and draws it again, closed, when the reply is done: the
+  open state is kept under the message's id, and that id changes
+  then. So each drawing is pressed, once. A person who closes the
+  row by hand is not fought. The watch ends after ten minutes, or
+  at the next Run.
+- **What it leans on.** Three names in the app's page:
+  `[data-slot="aui_user-message-text"]`, `[data-tool-row]` and
+  `button[aria-expanded="false"]`. They are constants at the top of
+  `plugin.js`. If Hermes renames one, the row stays closed and
+  nothing else changes. Entry 68 turned this route down for the
+  folder picker, where a miss would have left a button that did
+  nothing. Here a miss costs one click.
+- **The tag is `bash`, not his shell.** Hermes runs every command
+  with `bash -c`, on the server and over SSH
+  (`tools/environments/ssh.py`), whatever shell the person logs in
+  with. A `zsh` tag would be wrong about what ran. It would likely
+  be stripped too. The app's rule, `isLikelyProseCodeBlock`, drops
+  the fence of a tag outside `COMMON_CODE_LANGUAGES` when two of
+  its lines read as sentences, and of the shells that list holds
+  `bash` and `sh` alone. Its highlighter, Shiki, knows `zsh`,
+  `fish` and PowerShell. That rule was read in the source and not
+  tried in the app.
+- **Where the colours in the picture came from.** Shiki read a
+  file listing as shell code and coloured it by that grammar. The
+  list has no tag that keeps a fence and colours nothing. That is
+  one more reason not to print output in the app at all.
+- **The reply.** In every client the words now say to give the exit
+  code only when it is not 0 and to leave out the folder. In a
+  terminal or a chat app the output is asked for once, fenced.
+- **A failed command.** The app's row shows the command and its
+  exit code and nothing the command printed. Seen with `ls` on a
+  folder that does not exist: the tool's answer held the error
+  line and the row did not. So in the app the words ask for the
+  error to be quoted when a command fails.
+- **A command that waits for typing.** It gets no keyboard. `read`
+  ended at once with exit 1, and nothing hung. Hermes has its own
+  answer for two cases, and both came up with no work here: its
+  approval card for a delete, and its "Administrator password"
+  dialog for `sudo`. That dialog says the password is sent to the
+  agent and kept for the session.
+- **Not done: a button that hands the command to the Terminal
+  pane.** The pane's shell runs on the computer the app is on, or
+  on the server when the app reaches it over SSH
+  (`terminal-gateway.ts`). The SDK has no call for it. The only
+  way in is the `terminal` part of the app's own bridge, which is
+  not promised to plugins, and the plugin cannot tell that the
+  app's computer is the session's target. Asked for in
+  `docs/upstream.md`.
+- **Limit.** Only the Run button opens the row. `/run` typed by
+  hand does not, because nothing on the page marks that message as
+  the plugin's.
+- **Limit.** If the agent calls another tool before the command,
+  that tool's row is the one pressed. The Run words ask for the
+  command and nothing else.
+- **Seen.** In the real app, version 0.23.2, on the rig of entry
+  64, in new sessions from the pane: the row opened while a slow
+  command ran and was open after the reply ended; no other row was
+  pressed; a failed command, a command on three lines, `read`, a
+  delete behind Hermes' approval card and `sudo` behind Hermes'
+  dialog.
+- **Not seen.** A real model, a macOS server, a dark theme, and a
+  row closed by hand in the real app. That last one is a unit test
+  only.
+
 ## Open decisions from the brief
 
 | # | Decision | What the build did |
