@@ -1710,6 +1710,74 @@ pane's icons and type, "themable/inheritable".
   using it on their own computer. A macOS server. Hermes Desktop
   0.23.4.
 
+### 69. The run card shows in the chat, and a run is not printed twice
+
+- **His notes.** Nov. 30, from the app, on a session started with
+  the pane's New session. The proposed command in the chat had no
+  Run and Copy, though the pictures in the docs show them. Its code
+  block began with a dollar sign, which a copy would take along.
+  After Run the reply printed the command's output a second time,
+  as running text, under the app's own "Ran" row.
+- **Why there was no card.** Two things were missing, and either
+  one was enough.
+  - The pane started its sessions with no label. The app labels its
+    own `desktop`. With no label Hermes files a session as `tui`, a
+    terminal one. The host sends the card's marker only to the
+    desktop app, so it sent none. On the test profile, ten of the
+    15 sessions that carry the pane's title were filed `tui`, the
+    one these notes came from among them. A `tui` session also
+    lacks the `desktop_ui` and `catalog` tools Hermes gives the
+    app's own sessions.
+  - Hermes' `ctx.session_surface()` answers with nothing for a
+    session in the app on a Hermes server. Its backend records the
+    client under another name, `HERMES_SESSION_SOURCE`. Hermes' own
+    connector code reads that name second. Now this does too.
+- **The pictures were wrong.** The card in `04-run-card.png` was
+  drawn from a marker the rig's scripted model wrote by hand, not
+  from the tool's answer. So the picture showed a path the real app
+  never took, and entry 30's "seen on a test rig" hid that. The rig's
+  model now repeats the lines the tool gives it and writes none of
+  its own. The picture is retaken with the others.
+- **What the chat shows now.** In the app, the tool's answer is the
+  marker and one line, "Or type `/run 1`." The card shows the
+  command, the reason, Run and Copy, so the command is not written
+  out a second time under it. Anywhere else the answer is the
+  numbered block, with the command in a code fence and nothing in
+  front of it.
+- **What Run asks for now.** In the app the words say not to repeat
+  the output, because the app shows it on the tool call, and to say
+  in one line whether the command worked. In a terminal or a chat
+  app, which show less of it, they ask for the output in a code
+  fence. The Run button always sends the first kind. `/run` picks by
+  where the session is shown.
+- **Why every fence has a tag.** Hermes Desktop draws a fence with no
+  tag as running text when it holds three or more lines that look
+  like sentences and nothing that looks like code. A file listing
+  does. A fence tagged `sh` stays a code block. Seen side by side in
+  the real app, version 0.23.2. The rule is `isLikelyProseFence` in
+  `lib/markdown-code.ts`.
+- **Not done: the "Ran" row open by default.** The row is Hermes'
+  own. It starts closed unless it holds a file change, and its open
+  state lives in `store/tool-view.ts`, which the SDK does not pass
+  on. Opening it from a plugin would mean clicking through the
+  page, the route entry 68 turned down. Asked for in
+  `docs/upstream.md`.
+- **Limit.** An app that has the plugin on the server but not its
+  desktop half shows the marker as text. The line under it still
+  says how to run the command, and `/run` alone lists what waits.
+- **Limit.** A session started before this build keeps its `tui`
+  label. It gets the block, not the card. A new session gets the
+  card.
+- **Seen.** In the real app, version 0.23.2, on the rig of entry 64:
+  a session from the pane filed as `desktop`, the tool's answer
+  carrying the marker, the card drawn from it with Run and Copy, the
+  Run words above sent on a click, and the two kinds of fence side
+  by side.
+- **Not seen.** A real model. It has to copy the marker line for the
+  card to show, and has to heed "do not repeat". The public rig's
+  phase 3, which was not run again: it borrows the `buster` profile,
+  which was in use.
+
 ## Open decisions from the brief
 
 | # | Decision | What the build did |
