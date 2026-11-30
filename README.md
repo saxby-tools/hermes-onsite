@@ -43,11 +43,11 @@ Site: <https://saxby-tools.github.io/hermes-onsite/>
 | Run commands and edit files on your computer, as you | No | Yes |
 | Ask before risky steps, in the app you are using | Yes, for the server | Yes, the same prompt |
 | Show where the work is happening | No | A chip and a pane in the desktop app |
-| Browse your computer's files and start work in a folder | No | Its real files, in the app's own folder picker and file tree. Not yet seen in the real app |
-| Run a proposed command with one click | No | Run cards. Not yet seen in the real app |
+| Browse your computer's files and start work in a folder | No | Its real files, in the app's own file tree. Seen in the real app on a test rig. The folder picker has not been |
+| Run a proposed command with one click | No | Run cards. Seen in the real app on a test rig, with a scripted model |
 | Use the tools on your computer | No | MCP servers run there |
 | See and use your computer's screen | The server's screen only | Yes, by two routes. Narrowly tested |
-| Offer a settings screen | No | A Machines page. Not yet seen in the real app |
+| Offer a settings screen | No | One page: turn onsite on, add computers, have the server make a key. Seen in the real app on a test rig |
 | Work from a phone | Not checked | Not tested |
 
 ## How it works
@@ -142,6 +142,9 @@ In the examples the host's target is named `mac` and the other is
   you@laptop.example` on the host is the usual fix, after
   `ssh-keygen` if the host has no key yet. The host must be able to
   reach the machine: on the same network, or over a VPN.
+
+  With no shell on the host, the desktop app can do this part. See
+  [Set up in the desktop app](#set-up-in-the-desktop-app).
 - On a Linux server, the `sshfs` program, to show a target's files
   on the server. A macOS server needs nothing. See
   [A target's files on the host](#a-targets-files-on-the-host).
@@ -209,7 +212,7 @@ For a profile that does not have onsite yet.
 | Hermes warns about a custom, unreviewed source | Expected until onsite is in the Hermes catalog. |
 | Something in the app does nothing, or the file tree stays on Loading | Press F12 in the app to open its inspector. If nothing opens, F12 is turned off in Settings, Advanced. In the Console tab, type `[onsite]` in the filter box and click again. Each step is written there with how long it took and how it ended. |
 | `hermes plugins list` says "provenance: drift" | Expected. Hermes says it of any plugin installed from a folder of a repository. |
-| The pane says a machine "cannot be mounted" because the place "is inside the Hermes home" | The server has no usual place for mounts. Hermes' Docker image is one such server. Open Settings, Plugins, Onsite, Machines, click Edit, and name a folder outside the Hermes home under "Folder on the server for its files". See [A target's files on the host](#a-targets-files-on-the-host). |
+| The pane says a machine "cannot be mounted" because the place "is inside the Hermes home" | The server has no usual place for mounts. Hermes' Docker image is one such server. Open Settings, Plugins, Onsite, click Edit, and name a folder outside the Hermes home under "Folder on the server for its files". See [A target's files on the host](#a-targets-files-on-the-host). |
 | The file tree reads "Path is outside the managed read boundary" | Hermes runs in its Docker image and only lets the app read `/opt/data`. See "Hermes in Docker" under [A target's files on the host](#a-targets-files-on-the-host). |
 | The agent says "Write denied" and names `HERMES_WRITE_SAFE_ROOT` | Hermes runs in its Docker image, which only lets file tools write under `/opt/data`. See "Hermes in Docker" under [A target's files on the host](#a-targets-files-on-the-host). |
 | The chip reads `onsite: no answer` | The server did not reply in time. It may be busy or restarting. The chip asks again every five seconds. Hover over it for the reason. |
@@ -281,8 +284,65 @@ hermes plugins enable onsite
 
 ## Set up
 
-Five steps, all on the host. Step 1 can also be done in Hermes
-Desktop: Settings, Plugins, Onsite, then Machines.
+There are two ways. In Hermes Desktop it is one page and needs no
+shell on the host. On the host it is five commands.
+
+### Set up in the desktop app
+
+This is the way for someone who cannot log in to the host, such as a
+person on a team whose Hermes is run for them. The plugin must be
+installed and enabled first, by whoever runs the host.
+
+1. Open Settings, then Plugins, then **Onsite**. With more than one
+   profile, pick yours in the "Applies to" row.
+2. Click **Add a machine**. Give it a name, the address the host
+   reaches it at, and the account to log in as.
+3. If the host has no key your computer accepts, click **Make a key
+   on the server**. The host makes a key pair in its own files. The
+   private half never leaves it. The page shows one line.
+4. Run that line once in a terminal on your own computer, as the
+   account you named. It adds the public half to that account's
+   `~/.ssh/authorized_keys`.
+5. Click **Test connection**. It should read "Connected".
+6. Click **Save**.
+
+Saving the first machine does two more things, and the page says so:
+
+- It adds the host itself as a second machine, named `server`, and
+  makes that the default. So a session in a folder that belongs to
+  no machine keeps running on the host, as it did before. Tick
+  "Make it the default" on your own machine if you want otherwise.
+- It turns onsite on for the profile, which is step 2 below. It
+  does that only if the profile still has Hermes' own terminal
+  backend. If someone chose another, such as `docker`, it is left
+  alone, and the page has a "Turn on" button that says what it
+  would replace. "Turn off" gives back what was there.
+
+A made key is a file under `plugin-data/onsite/keys/` in the
+profile's Hermes home, named for the machine. Removing the machine
+on the page deletes it. The line it added on your computer ends in
+`onsite-` and the machine's name; delete that line too when you no
+longer want the host to log in.
+
+Step 3 below, for the Run button, still takes a command on the
+host.
+
+<!-- onsite:notice {"kind": "untested"} -->
+
+This page has been walked in the real app, version 0.23.2, on a
+test rig: a blank profile on Hermes' own Docker image, a container
+standing in for the laptop, and the line run by hand in that
+container. It has not been walked by a person on their own computer,
+and not on Hermes Desktop 0.23.4. The profile row uses the app's own
+door to its server, which is not part of the plugin SDK. If a later
+app takes that door away, the row gives way to a line that names the
+profile the page edits.
+
+<!-- /onsite:notice -->
+
+### Set up on the host
+
+Five steps.
 
 **1. Name your targets.** This is a dry run that prints the
 settings:
@@ -305,7 +365,7 @@ instead.
 - It writes the whole list each time. A target left out is removed,
   and so is any setting it has no flag for, such as `screen`. Use
   it for the first set-up. After that, change one target in
-  `config.yaml` or on the Machines page.
+  `config.yaml` or on the Onsite page in the desktop app's Settings.
 
 Two more flags say which folders belong to a target. Most set-ups
 need neither, because the host mounts each target's disk and a
@@ -318,7 +378,8 @@ session opened there runs on that target. See
 - `--map NAME=/HOST/PATH=/TARGET/PATH` is for a folder both machines
   share under different paths, such as a network mount.
 
-**2. Select the backend.** It applies to sessions started after the
+**2. Select the backend.** This is what "Turn on" does on the Onsite
+page in the desktop app. It applies to sessions started after the
 change:
 
 ```bash
@@ -347,7 +408,7 @@ the default. The lines above it say where a session started in the
 folder you are standing in would run, and why. `DOWN` is followed by
 SSH's own reason. Fix that first: the `ssh` check under
 [Requirements](#requirements) must pass. If step 2 was missed, the
-first line says onsite is set up but not in use.
+first line says onsite is set up but turned off.
 
 **5. Try it.** The laptop must read `up` in step 4. Open a folder
 that is on the laptop. Use one that exists there:
@@ -816,7 +877,13 @@ It files each target's host key on first contact: in your
 names. It writes three small files under `plugin-data/onsite/` in
 the profile's Hermes home: which target each session is pinned to,
 each session's folder, and the commands the agent has proposed. One
-small state file per mount is there too, in `mount-state/`. The
+small state file per mount is there too, in `mount-state/`. A key
+you ask for on the Onsite page is in `keys/` there, two files to a
+machine, and the private one can be read by Hermes' account alone.
+"Turn on" and a first machine saved on that page write
+`terminal.backend`, through the function behind `hermes config
+set`. The backend that was there is kept in `backend.json`, so "Turn
+off" can give it back. The
 mounts themselves are in `~/.local/share/onsite/mount/`, or where
 you name. "New session" adds one entry to the profile's list of
 Projects for each target, through Hermes' own `projects.create`.
@@ -967,8 +1034,8 @@ Not yet tested by anyone:
   ways in the real desktop app, for a command a scripted model
   asked for.
 - The app's own folder picker on a mounted disk. The run card, the
-  "New session" button, the Machines page and the app's file tree
-  have been used inside the real Hermes Desktop app, on a test rig
+  "New session" button, the Onsite settings page and the app's file
+  tree have been used inside the real Hermes Desktop app, on a test rig
   with a Linux server in Hermes' own Docker image. Nothing has been
   tried on Hermes Desktop 0.23.4 by this build.
 - A macOS machine as an SSH target, and `caffeinate`.
