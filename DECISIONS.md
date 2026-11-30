@@ -1650,6 +1650,66 @@ in the machine's home; and yes to a switch for the Run button.
   0.23.4. A real model answering the Run message. A folder with
   more than 500 folders, beyond a unit test.
 
+### 68. The folder list becomes a tree made of the Files pane's parts
+
+Nov. 30, 2026. The owner read entry 67 and answered what it left
+open: "I'm not against a custom tree UI in the pane." He asked two
+more things. Could the plugin watch the app's page and work the
+app's own picker, which he called fragile himself. And does Hermes
+lend a plugin a tree, or the Files pane? If not, match the Files
+pane's icons and type, "themable/inheritable".
+
+- **The tree of our own stays, on his word.** That settles the
+  reversal of entry 59 for one job: picking a folder to open. Files
+  are still shown only in the app's tree.
+- **Not the app's picker, worked through its page.** It can be done.
+  The app is a web page in a shell and a plugin runs in that page,
+  so it could open the palette, wait for the dialog and click its
+  rows. Three reasons it was not built. It breaks without a word the
+  day the app changes its markup. Catalog rule 8 holds a listed
+  plugin to the SDK. And the picker would still start in the
+  server's home, so the plugin would have to click its way down the
+  mount, folder by folder, in front of the person.
+- **What Hermes lends.** No tree. The SDK passes on more than 30
+  interface parts and `Codicon`, the icon component the Files pane
+  uses, is one. The Files pane's `ProjectTree` and the
+  `SidebarPanelLabel` above it are not. A runtime plugin may import
+  the SDK and React and nothing else, so the `react-arborist` the
+  Files pane is built on is out of reach too.
+- **What was built.** The flat list of entry 67 is now a tree. A
+  click picks a folder and opens it in place. A click on the picked
+  folder closes it. The line above the tree names the top folder as
+  the Files pane names a project, and a click on it picks that
+  folder. Beside it are an eye for the dot folders and an arrow that
+  puts the folder above on top, with what was open left open. The
+  line under the tree gives the picked folder's path, and "Open as
+  project" opens it. A folder being read, one that cannot be read
+  and one with nothing in it each get a row that says so.
+- **How it matches.** Rows use `Codicon` with the Files pane's icon
+  names, its class names and its sizes: a 22-point row, 10 points a
+  level, 17 to the first. Every colour is one of the app's
+  variables, and a test fails if a colour is written into the tree.
+  In the real app a tree row and a Files row measured the same in
+  colour, type size, line height, row height, weight, gap, icon
+  size and icon colour. The two labels measured the same too.
+- **Cost.** About 500 lines of owned interface, twice entry 67's.
+  The class names are copied by hand from `tree.tsx` and
+  `sidebar-label.tsx` in Hermes 0.23.2. If the app renames one, the
+  tree loses that bit of polish and nothing reports it. The sizes
+  are set by style so the tree keeps its shape. An app with no
+  `Codicon` gets the same icon element made by hand.
+- **Seen.** In the real app, version 0.23.2, on the rig of entry
+  64: the tree from a start folder, folders opened three deep, the
+  folder above put on top up to the top of the disk, the dot
+  folders, an empty folder, a folder with only dot folders, `/root`
+  refused with its reason, and a folder two levels down opened as a
+  project and active in Hermes' project list. With the app switched
+  from its `nous` theme to `midnight`, the tree and the Files pane
+  changed together and still measured the same.
+- **Not seen.** Dark mode, or a theme of a person's own. A person
+  using it on their own computer. A macOS server. Hermes Desktop
+  0.23.4.
+
 ## Open decisions from the brief
 
 | # | Decision | What the build did |
