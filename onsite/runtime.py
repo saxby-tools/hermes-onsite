@@ -24,6 +24,7 @@ from typing import Callable
 
 from . import mounts
 from . import routing
+from .config import BACKEND_NAME
 from .config import ConfigError
 from .config import KIND_SSH
 from .config import OnsiteConfig
@@ -52,6 +53,13 @@ logger = logging.getLogger(__name__)
 PINS_FILE = "pins.json"
 FOLDERS_FILE = "folders.json"
 PROPOSALS_FILE = "proposals.json"
+BACKEND_FILE = "backend.json"
+
+# Hermes' own backend, the one a profile has when it names none.
+PLAIN_BACKEND = "local"
+BACKEND_BEFORE = "before"
+
+CANNOT_SWITCH = "the terminal backend cannot be changed from here"
 
 CLEAR_OVERRIDE = "auto"
 
@@ -91,11 +99,15 @@ class Runtime:
         save_settings: Callable[[dict], None] | None = None,
         run_allowed: Callable[[], bool] | None = None,
         backend_selected: Callable[[], bool] | None = None,
+        backend_name: Callable[[], str] | None = None,
+        select_backend: Callable[[str], None] | None = None,
     ):
         self._load_settings = load_settings
         self._save_settings = save_settings
         self._run_allowed = run_allowed
         self._backend_selected = backend_selected
+        self._backend_name = backend_name
+        self._select_backend = select_backend
         self._data_dir = data_dir
         self._session = session
         self._build_environment = build_environment
@@ -109,11 +121,17 @@ class Runtime:
         proposals_path = (
             None if data_dir is None else data_dir / PROPOSALS_FILE
         )
+        backend_path = None if data_dir is None else data_dir / BACKEND_FILE
 
         self.moves = Moves()
         self.pins = Pins(JsonStore(pins_path))
         self.folders = Folders(JsonStore(folders_path))
         self.proposals = Proposals(JsonStore(proposals_path))
+        self._backend_store = JsonStore(backend_path)
+
+    @property
+    def data_dir(self) -> Path | None:
+        return self._data_dir
 
     def in_use(self) -> bool:
         """Whether Hermes runs this profile's commands through onsite.
@@ -127,6 +145,57 @@ class Runtime:
             return True
 
         return bool(self._backend_selected())
+
+    def backend(self) -> str:
+        """The terminal backend this profile names, or nothing."""
+
+        if self._backend_name is None:
+            return ""
+
+        return str(self._backend_name() or "")
+
+    def backend_is_plain(self) -> bool:
+        """Whether the profile still has the backend Hermes ships
+        with, so that turning onsite on takes nothing from anybody."""
+
+        return self.backend() in ("", PLAIN_BACKEND)
+
+    def turn_on(self) -> None:
+        """Make onsite this profile's terminal backend.
+
+        The backend it replaces is written down first, so turning
+        onsite off again puts back what the owner had chosen.
+        """
+
+        if self._select_backend is None:
+            raise RuntimeError(CANNOT_SWITCH)
+
+        before = self.backend()
+
+        self._select_backend(BACKEND_NAME)
+
+        if before in ("", BACKEND_NAME):
+            return
+
+        self._backend_store.update(
+            lambda data: data.update({BACKEND_BEFORE: before}),
+        )
+
+    def turn_off(self) -> None:
+        """Give the profile back the backend it had before onsite."""
+
+        if self._select_backend is None:
+            raise RuntimeError(CANNOT_SWITCH)
+
+        before = self._backend_store.read().get(BACKEND_BEFORE)
+
+        if not isinstance(before, str) or not before:
+            before = PLAIN_BACKEND
+
+        self._select_backend(before)
+        self._backend_store.update(
+            lambda data: data.pop(BACKEND_BEFORE, None),
+        )
 
     def run_allowed(self) -> bool:
         """Whether `/run` can hand a command to the agent here.
@@ -589,4 +658,6 @@ def build_runtime() -> Runtime:
         save_settings=compat.save_settings,
         run_allowed=compat.run_allowed,
         backend_selected=compat.backend_selected,
+        backend_name=compat.backend_name,
+        select_backend=compat.select_backend,
     )
