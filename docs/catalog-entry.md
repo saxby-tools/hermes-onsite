@@ -129,7 +129,7 @@ capabilities:
       entry as `image`. Pin it to the same commit as `sha`.
 - [x] Six screenshots are in `docs/screenshots/`, for `screenshots`
       and for the pull request: a session, the file tree, an
-      approval, a run card, the Machines page and a laptop that is
+      approval, a run card, the settings page and a laptop that is
       away. They were taken in the real app, version 0.23.2, on a
       test rig: Hermes' own Docker image, a container that stands in
       for the laptop, and a scripted model in place of a real one.
