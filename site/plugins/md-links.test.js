@@ -92,8 +92,8 @@ test("a kept folder is reached from the page's own folder", () => {
 test("a picture in a kept folder is reached the same way", () => {
   assert.equal(srcOf("![m](docs/brand/banner.png)", "./README.md"),
     "docs/brand/banner.png");
-  assert.equal(srcOf("![m](brand/plate-head.png)", "./docs/design.md"),
-    "../brand/plate-head.png");
+  assert.equal(srcOf("![m](brand/hero.png)", "./docs/design.md"),
+    "../brand/hero.png");
 });
 
 test("absolute links and fragments are left alone", () => {
