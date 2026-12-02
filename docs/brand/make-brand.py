@@ -1,4 +1,4 @@
-"""Draws the onsite brand files from the two fonts and the plate.
+"""Draws the onsite brand files from the two fonts.
 
 Every letter is written out as a shape, so the files need no font
 installed. Run it from the repo's root:
@@ -15,14 +15,13 @@ It writes these files into docs/brand/:
     wordmark-paper.svg  the word, o in blue, for pale grounds
     wordmark-blue.svg   the word in one colour, for light grounds
     wordmark-pale.svg   the word in one colour, for blue and dark
-    banner.svg          the plugin catalog's picture, 1200 by 600
-    social.svg          the picture shown when a page is shared
+    readme.svg          the picture at the top of the README
 
-The two pictures show plate-table.png, which make-plate-table.sh
-makes. Run that first.
+The README's picture shows readme-art.png, which make-art.py makes.
+Run that first.
 
-make-icons.sh then turns the mark and the two pictures into the PNG
-and ICO files the site and the catalog need.
+make-icons.sh then turns the mark and the README's picture into the
+PNG and ICO files the site and the README need.
 """
 
 from __future__ import annotations
@@ -49,7 +48,7 @@ MONO_FILE = FONTS / "geist-mono-latin-500-normal.woff2"
 
 DISPLAY_FILE = FONTS / "oswald-latin-wght-normal.woff2"
 
-PLATE_FILE = "plate-table.png"
+ART_FILE = "readme-art.png"
 
 # Colours, from site/static/onsite.css.
 FIELD = "#0000f2"
@@ -75,9 +74,8 @@ SITE_MARK_SLACK = 0.1
 WORD = "onsite"
 WORD_SIZE = 40
 
-BANNER_WIDTH = 1200
-BANNER_HEIGHT = 600
-SOCIAL_HEIGHT = 630
+README_WIDTH = 1200
+README_HEIGHT = 600
 
 HEADLINE = [
     "OPEN A FOLDER ON",
@@ -91,12 +89,9 @@ HEADLINE_WEIGHT = 300
 HEADLINE_TRACK = 1
 HEADLINE_TOP = 232
 
-# The plate fills the right of each picture. It is three wide to two
-# tall, so at the banner's height it is 900 wide; only the part from
-# PLATE_EDGE rightward shows, which keeps Mercury and Jupiter and
-# drops most of the hostess. A yellow bar marks the edge: the door.
-PLATE_EDGE = 590
-PLATE_RATIO = 1.5
+# The art fills the right of the picture, from ART_EDGE to the far
+# side. A yellow bar marks the edge: the door.
+ART_EDGE = 590
 DOOR_WIDTH = 8
 
 LABEL = "COMMUNITY PLUGIN"
@@ -370,46 +365,34 @@ def write_wordmarks(mono: hb.Font) -> None:
 
 # ---- The pictures -----------------------------------------------------
 
-def picture(name: str, height: int, note: str, fonts: dict) -> None:
-    """The promise on paper, beside the plate of the gods at the table.
+def write_readme(fonts: dict) -> None:
+    """The promise on paper, beside Hermes in marble.
 
     The left of the picture is paper, with the words. The right is
-    the plate as it is, blue with pale ink. A yellow bar stands
-    between them, where a door would be. The catalog draws a flat
-    blue halftone for entries with no picture; half paper and one
-    hard yellow line keep this from looking like one.
+    the art as make-art.py drew it. A yellow bar stands between
+    them, where a door would be. A README has no large type of its
+    own, so this picture carries the headline. The catalog and the
+    share picture do not: their pages set the words themselves.
     """
-    drop = height - BANNER_HEIGHT
-    plate_width = height * PLATE_RATIO
-    plate_left = BANNER_WIDTH - plate_width
+    art_width = README_WIDTH - ART_EDGE
 
     body = (
-        f'  <rect width="{BANNER_WIDTH}" height="{height}" '
+        f'  <rect width="{README_WIDTH}" height="{README_HEIGHT}" '
         f'fill="{PAPER}" />\n'
     )
-
     body += (
-        '  <defs>\n'
-        '    <clipPath id="plate">\n'
-        f'      <rect x="{PLATE_EDGE}" y="0" '
-        f'width="{BANNER_WIDTH - PLATE_EDGE}" height="{height}" />\n'
-        '    </clipPath>\n'
-        '  </defs>\n'
+        f'  <image href="{ART_FILE}" x="{ART_EDGE}" y="0" '
+        f'width="{art_width}" height="{README_HEIGHT}" />\n'
     )
     body += (
-        f'  <image href="{PLATE_FILE}" x="{number(plate_left)}" y="0" '
-        f'width="{number(plate_width)}" height="{height}" '
-        'clip-path="url(#plate)" />\n'
-    )
-    body += (
-        f'  <rect x="{PLATE_EDGE - DOOR_WIDTH}" y="0" '
-        f'width="{DOOR_WIDTH}" height="{height}" fill="{SIGNAL}" />\n'
+        f'  <rect x="{ART_EDGE - DOOR_WIDTH}" y="0" '
+        f'width="{DOOR_WIDTH}" height="{README_HEIGHT}" fill="{SIGNAL}" />\n'
     )
 
-    # Two knocked-out rows at the left edge, as on the plates.
+    # Two knocked-out rows at the left edge, as on the marble.
     body += f'  <rect x="0" y="150" width="34" height="12" fill="{FIELD}" />\n'
     body += (
-        f'  <rect x="0" y="{470 + drop}" width="20" height="26" '
+        f'  <rect x="0" y="470" width="20" height="26" '
         f'fill="{FIELD}" opacity="0.5" />\n'
     )
 
@@ -421,34 +404,23 @@ def picture(name: str, height: int, note: str, fonts: dict) -> None:
     for index, line in enumerate(HEADLINE):
         text, _, _ = draw(
             fonts["headline"], line, HEADLINE_SIZE, MARGIN,
-            HEADLINE_TOP + drop / 2 + index * HEADLINE_LEADING,
+            HEADLINE_TOP + index * HEADLINE_LEADING,
             HEADLINE_TRACK,
         )
         body += shape_tag(text, FIELD)
 
     first, rest, _ = word_letters(
-        fonts["mono"], WORD_SIZE, MARGIN, height - MARGIN,
+        fonts["mono"], WORD_SIZE, MARGIN, README_HEIGHT - MARGIN,
     )
     body += shape_tag(first, FIELD) + shape_tag(rest, NAVY)
 
-    svg(name, BANNER_WIDTH, height, "onsite", note, body, sized=True)
-
-
-def write_pictures(fonts: dict) -> None:
-    picture(
-        "banner.svg", BANNER_HEIGHT,
-        "The source of banner.png, the picture the Hermes plugin\n"
-        "    catalog shows for onsite. The catalog wants 2 to 1 and lays\n"
-        "    the listing's title over the left side, so the plate is on\n"
-        "    the right. The plate is an engraving of Jupiter and Mercury\n"
-        "    as guests at the table of Philemon and Baucis.",
-        fonts,
-    )
-    picture(
-        "social.svg", SOCIAL_HEIGHT,
-        "The source of site/static/social.png, the picture shown when\n"
-        "    a page of the site is shared.",
-        fonts,
+    svg(
+        "readme.svg", README_WIDTH, README_HEIGHT, "onsite",
+        "The source of readme.png, the picture at the top of the\n"
+        "    README. The art on the right is readme-art.png, a marble\n"
+        "    Hermes at work on a laptop, which make-art.py draws.",
+        body,
+        sized=True,
     )
 
 
@@ -463,7 +435,7 @@ def main() -> None:
 
     write_marks(fonts["mono"])
     write_wordmarks(fonts["mono"])
-    write_pictures(fonts)
+    write_readme(fonts)
 
 
 main()

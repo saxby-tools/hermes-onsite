@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 #
-# Turns the onsite mark and the two pictures into the PNG and ICO
-# files the site and the plugin catalog need.
+# Turns the onsite mark and the README's picture into the PNG and
+# ICO files the site and the README need.
 #
-# Run make-brand.py first: it draws the SVG files this reads. Then,
+# Run make-art.py and then make-brand.py first: they draw the files
+# this reads. Then,
 # from the repo's root:
 #
 #   docs/brand/make-icons.sh
@@ -22,10 +23,9 @@ MARK="$BRAND/mark.svg"
 # The sizes inside favicon.ico.
 ICO_SIZES=(16 32 48)
 
-# ---- Pictures ---------------------------------------------------------
+# ---- The README's picture --------------------------------------------
 
-rsvg-convert "$BRAND/banner.svg" -o "$BRAND/banner.png"
-rsvg-convert "$BRAND/social.svg" -o "$STATIC/social.png"
+rsvg-convert "$BRAND/readme.svg" -o "$BRAND/readme.png"
 
 # ---- Icons ------------------------------------------------------------
 
@@ -45,4 +45,4 @@ done
 
 magick "${layers[@]}" "$STATIC/favicon.ico"
 
-echo "wrote the banner, the share picture and the icons"
+echo "wrote the README's picture and the icons"
