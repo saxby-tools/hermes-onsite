@@ -120,6 +120,12 @@ LABEL_SIZE = 22
 LABEL_TRACK = 3
 LABEL_WEIGHT = 500
 
+# The faint edge a label gets where it crosses the yellow ring: how
+# wide the edge is drawn, how far it is blurred and how strong it is.
+HALO_WIDTH = 5
+HALO_BLUR = 1.2
+HALO_STRENGTH = 0.85
+
 WINDOW_WIDTH = 500
 ROW = 54
 ROWS = [
@@ -245,13 +251,31 @@ def note(
     return shape(path, colour)
 
 
-def label(fonts: dict, text: str, x: float, y: float) -> str:
-    """A spaced capital label in the display face."""
+def label(
+    fonts: dict,
+    text: str,
+    x: float,
+    y: float,
+    halo: bool = False,
+) -> str:
+    """A spaced capital label in the display face.
+
+    With a halo it gets a faint soft edge of the ground colour, for a
+    label that crosses the yellow ring.
+    """
     path, _ = text_path(
         fonts["label"], text, LABEL_SIZE, x, y, LABEL_TRACK,
     )
+    body = ""
 
-    return shape(path, INK)
+    if halo:
+        body += (
+            f'  <path d="{path}" fill="none" stroke="{GROUND}" '
+            f'stroke-width="{HALO_WIDTH}" stroke-linejoin="round" '
+            f'opacity="{HALO_STRENGTH}" filter="url(#soft)" />\n'
+        )
+
+    return body + shape(path, INK)
 
 
 def tag(fonts: dict, text: str, x: float, y: float) -> str:
@@ -411,15 +435,18 @@ def route(fonts, points, label_x: float) -> str:
     return body
 
 
-def window(fonts: dict, x: float, y: float) -> str:
-    """A plain old desktop window with the folder in it."""
+def window(fonts: dict, x: float, y: float, halo: bool = False) -> str:
+    """A plain old desktop window with the folder in it.
+
+    "halo" is for a window whose caption crosses the yellow ring.
+    """
     w = WINDOW_WIDTH
     bar = 52
     foot = 70
     h = bar + 20 + len(ROWS) * ROW + 16 + foot
     scroll = 30
 
-    body = label(fonts, "YOUR COMPUTER", x, y - 18)
+    body = label(fonts, "YOUR COMPUTER", x, y - 18, halo)
     body += rect(x + 12, y + 12, w, h, fill=SHADOW)
     body += rect(x, y, w, h, fill=GROUND, stroke=INK, width=3)
 
@@ -495,6 +522,11 @@ def render(body: str, size: tuple[int, int]) -> np.ndarray:
         '<svg xmlns="http://www.w3.org/2000/svg" '
         f'width="{width}" height="{height}" '
         f'viewBox="0 0 {width} {height}">\n'
+        '  <defs>\n'
+        '    <filter id="soft">\n'
+        f'      <feGaussianBlur stdDeviation="{HALO_BLUR}" />\n'
+        '    </filter>\n'
+        '  </defs>\n'
         f'{body}</svg>\n'
     )
 
@@ -748,7 +780,7 @@ def layout_banner(fonts: dict) -> dict:
     back += cross(1100, 400)
 
     front = route(fonts, [wing, (wing[0] - 60, 120), (0, 120)], 40)
-    front += window(fonts, 881, 499)
+    front += window(fonts, 855, 469, halo=True)
     front += lead([screen, (width, screen[1])])
 
     return {
