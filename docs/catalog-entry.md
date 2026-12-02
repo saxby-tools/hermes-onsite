@@ -128,9 +128,10 @@ capabilities:
       `requires_hermes` raised in `plugin.yaml` and here. An entry
       that cannot be installed on arrival will be declined.
 - [x] A banner picture exists with the new name:
-      `docs/brand/banner.png`, 1200 by 600, the subject on the right,
-      because the listing lays the title over the left. It is in the
-      entry as `image`. Pin it to the same commit as `sha`.
+      `docs/brand/banner.png`, 1200 by 600, all art and no words,
+      because the catalog's cards and listing page set the title
+      themselves. It is in the entry as `image`. Pin it to the same
+      commit as `sha`.
 - [x] Six screenshots are in `docs/screenshots/`, for `screenshots`
       and for the pull request: a session, the file tree, an
       approval, a run card, the settings page and a laptop that is
