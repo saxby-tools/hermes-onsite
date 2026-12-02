@@ -449,12 +449,40 @@ code {
 
 /* ---- Hero ----------------------------------------------------------- */
 
+/* The hero keeps its own stacking order, so its layers never climb
+ * over the sticky bar at the top of the page. */
 .hero {
+    --art-clear: 52%;
+
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
     background: var(--color-field);
     color: var(--color-field-text);
 }
 
+/* A wash of the field colour over the art's left edge, so the words
+ * never sit on bare lines. */
+.hero::before {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: var(--art-clear);
+    background: linear-gradient(
+        to right,
+        var(--color-field) 0,
+        var(--color-field) 81%,
+        transparent 100%
+    );
+    pointer-events: none;
+}
+
 .hero__inner {
+    position: relative;
+    z-index: 2;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
     gap: var(--space-5);
@@ -524,41 +552,62 @@ code {
     color: var(--color-signal);
 }
 
-/* The one plate keeps to the top right and fills its column. */
-.hero__plate {
-    align-self: start;
-    justify-self: end;
+/* A soft blue edge round each letter, for the few lines that reach
+ * past the wash. */
+.hero__text {
+    text-shadow:
+        0 0 0.35em var(--color-field),
+        0 0 0.12em var(--color-field);
+}
+
+/* ---- Hero art -------------------------------------------------------- */
+
+/* The statue fills the hero's height and runs off its right edge.
+ * It starts further left on narrower windows, under the words. Each
+ * of these values was set by eye in a browser at that width. */
+.hero__art {
+    --art-left: 8.5%;
+    position: absolute;
+    inset: 0 0 0 var(--art-left);
     width: 100%;
-    max-width: 36rem;
+    height: 100%;
+    object-fit: cover;
+    object-position: top left;
 }
 
-/* ---- Plate ---------------------------------------------------------- */
-
-.plate {
-    margin: 0;
+@media (max-width: 52em) {
+    .hero__art {
+        --art-left: 0px;
+        position: static;
+        display: block;
+        height: auto;
+        aspect-ratio: 1 / 1;
+        object-position: left center;
+    }
 }
 
-.plate__art {
-    width: 100%;
-    border: 1px solid var(--color-field-muted);
+@media (min-width: 53.75em) {
+    .hero__art {
+        --art-left: 15%;
+    }
 }
 
-.plate__caption {
-    margin-top: var(--space-2);
-    font-family: var(--font-plate);
-    font-size: var(--size-small);
-    font-style: italic;
-    line-height: 1.35;
+@media (min-width: 60em) {
+    .hero__art {
+        --art-left: 25%;
+    }
 }
 
-.plate__number {
-    display: block;
-    font-family: var(--font-display);
-    font-size: var(--size-label);
-    font-style: normal;
-    font-weight: 500;
-    letter-spacing: var(--track);
-    text-transform: uppercase;
+@media (min-width: 70em) {
+    .hero__art {
+        --art-left: 35%;
+    }
+}
+
+@media (min-width: 90em) {
+    .hero__art {
+        --art-left: 40%;
+    }
 }
 
 /* ---- Contents ------------------------------------------------------- */
@@ -2012,6 +2061,15 @@ main {
         grid-template-columns: minmax(0, 1fr);
         padding-top: var(--space-5);
         padding-bottom: var(--space-5);
+    }
+
+    /* The art sits under the words here, so they need no cover. */
+    .hero::before {
+        display: none;
+    }
+
+    .hero__text {
+        text-shadow: none;
     }
 
     .section,
