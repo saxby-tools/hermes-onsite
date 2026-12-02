@@ -238,9 +238,13 @@ The site sets the mark and the wordmark in type, in `layouts/foot.ejs`
 and `layouts/top.ejs`, with their styles in `static/onsite.css`.
 
 The same letters, as outlines that need no font, are in `docs/brand/`
-with the banner and the plate, because the README and the plugin
-catalog point at them there. Two scripts make them. Run both from the
+with the pictures, because the README and the plugin catalog point
+at them there. Three scripts make them. Run all three from the
 repo's root, in this order:
+
+```bash
+uv run --no-project --with pillow --with numpy --with fonttools --with brotli --with uharfbuzz python docs/brand/make-art.py
+```
 
 ```bash
 uv run --no-project --with fonttools --with brotli --with uharfbuzz python docs/brand/make-brand.py
@@ -250,23 +254,16 @@ uv run --no-project --with fonttools --with brotli --with uharfbuzz python docs/
 docs/brand/make-icons.sh
 ```
 
-The first draws the mark, the wordmark, `banner.svg` and `social.svg`
-from the two font files. It stops if the mark's numbers no longer
-match the ones in `static/onsite.css` and `layouts/foot.ejs`. The
-second turns them into `docs/brand/banner.png`, `static/social.png`
+The first draws the art from `docs/brand/hermes-marble.png`: the
+hero, the catalog's banner, `static/social.png` and the square of
+art in the README's picture. `docs/brand/hermes-marble.md` says where
+the marble came from. The second draws the mark, the wordmark and
+`readme.svg` from the two font files. It stops if the mark's numbers
+no longer match the ones in `static/onsite.css` and
+`layouts/foot.ejs`. The third turns them into `docs/brand/readme.png`
 and the icons in `static/`: the mark at 16, 32, 48, 180, 192 and 512
-pixels. It needs `rsvg-convert` and ImageMagick.
-
-The hero's plate, `docs/brand/plate-table.png`, comes from an
-engraving in the Cleveland Museum of Art by way of
-`docs/brand/make-plate-table.sh`. The script names the picture and
-where to fetch it. Run it before `make-brand.py`, because the banner
-and the share picture show the plate.
-
-`docs/brand/plate-head.png`, the marble head, comes from a museum
-photo by way of `docs/brand/make-plates.sh`. That script and
-`docs/brand/plate-hand.png` also hold a marble hand, which is no
-longer used.
+pixels. The first and third need `rsvg-convert`. The third also
+needs ImageMagick.
 
 The icon in the masthead's Source button is GitHub's own mark, from
 its Octicons set. Its license is in `static/icons/`.
