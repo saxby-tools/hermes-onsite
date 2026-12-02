@@ -1,6 +1,6 @@
 # onsite
 
-![onsite: an old engraving of two gods as guests at a table](docs/brand/banner.png)
+![onsite: a marble Hermes in a winged helmet, at work on a laptop](docs/brand/readme.png)
 
 Open a project folder on your own computer and the
 [Hermes](https://github.com/NousResearch/hermes-agent) that lives on
