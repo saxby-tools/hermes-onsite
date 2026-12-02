@@ -1860,6 +1860,41 @@ pane's icons and type, "themable/inheritable".
   row closed by hand in the real app. That last one is a unit test
   only.
 
+### 71. One generated marble takes the place of the plates
+
+- **His notes.** Dec. 1 and 2. He was "not loving" the engraving on
+  the front page. He wanted the look the catalog's best banners
+  have, classical marble with drawn machinery round it, without
+  copying their makers. He liked the table story of the old plate
+  better, and said this one has the look.
+- **The picture.** Hermes stands in marble, in the winged helmet,
+  with an open laptop on his arm and a yellow ring behind him. The
+  pose is the Hermes of Praxiteles. The ring is the lit o of the
+  mark.
+- **The marble is generated.** No museum holds it.
+  `docs/brand/hermes-marble.md` gives the model, the prompts and the
+  seeds. The plates before it were public-domain museum pictures,
+  and the site said so. It no longer does.
+- **No dither.** The first try screened the marble into dots. He
+  said it looked like a bad print job. The marble now keeps its
+  full tone, mapped from deep blue to white. The catalog's other
+  marbles are dithered on dark navy, so this also keeps ours apart
+  from theirs.
+- **Three pictures, three jobs.** The catalog's banner is all art,
+  because its cards and listing page set the title themselves. The
+  share picture is all art too, with the statue inside its middle
+  600 by 600, for apps that crop a link's picture to a square. The
+  README has no large type of its own, so its picture keeps the
+  headline on paper beside the art. Before this, one half-text
+  layout did all three jobs.
+- **The hero.** The art fills the hero's height and runs off the
+  right edge. It starts further left as the window narrows. He set
+  those starting points himself, in a browser, at each width. A
+  wash of the field colour and a soft shadow keep the words
+  readable where the art runs under them.
+- **What went.** The three plates, the two scripts that made them,
+  and the two half-text sources `banner.svg` and `social.svg`.
+
 ## Open decisions from the brief
 
 | # | Decision | What the build did |
