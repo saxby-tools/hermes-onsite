@@ -60,29 +60,34 @@ installed. `brand/make-brand.py` draws them from the font files, and
 fails if its numbers and the stylesheet's drift apart.
 `brand/make-icons.sh` turns the mark into the site's icons.
 
-### Plates
+### The marble
 
-Two public-domain pictures, each screened into blue as broken lines
-with a few rows knocked sideways.
+One picture carries the brand. Hermes stands in marble, in the
+winged helmet, with an open laptop on his arm and a yellow ring
+behind his shoulders. The pose is the Hermes of Praxiteles, who
+carries a child on that arm. Here he carries your computer.
 
-Plate I is the hero. It is an engraving of 1613 by Hendrik Goudt,
-after a painting by Adam Elsheimer, from the Cleveland Museum of Art.
-It shows a story the Roman poet Ovid tells. Jupiter and Mercury, who
-is Hermes, travel as strangers and are turned away at every door in
-a town. One old couple, Philemon and Baucis, takes them in. Mercury
-is the young man in the winged hat. `brand/make-plate-table.sh` makes
-the plate.
+The marble is not a museum piece. It is a generated picture, and
+`brand/hermes-marble.md` says how it was made. `brand/make-art.py`
+tones it from deep blue to white, cuts it out and sets it on the
+flat blue ground, with worn line work behind it and a row or two
+knocked sideways.
 
-Plate II is a Roman marble head from a herm, from The Metropolitan
-Museum of Art. A herm was a pillar that carried the head of Hermes
-and stood at the door of a house. `brand/make-plates.sh` makes it.
+![A marble Hermes in a winged helmet, from the hips up, holding an open laptop in front of a yellow ring](brand/banner.png)
 
-| Plate I, at your table | Plate II, at your door |
-| --- | --- |
-| ![Two travellers at a table by lamplight, drawn in broken blue lines](brand/plate-table.png) | ![A bearded marble head, drawn in broken blue lines](brand/plate-head.png) |
+Yellow still means one thing: your computer. The ring is the lit o
+of the mark. The dashed line that leaves the picture is the server,
+reaching in over SSH.
 
-Both say the same thing as the name: the gods came to where you
-were. A third plate, a marble hand, was retired with the old name.
+| Picture | File | Where it goes |
+| --- | --- | --- |
+| Hero | `docs/brand/hero.png` | The site's front page. The whole statue, on a long sheet that runs off the right edge |
+| Banner | `docs/brand/banner.png` | The plugin catalog. All art and no words, because the catalog sets the title itself |
+| Share picture | `site/static/social.png` | Links to the site. Its middle 600 by 600 stands alone, for apps that crop to a square |
+| README picture | `docs/brand/readme.png` | The top of the README, which has no large type of its own. The headline on paper, the art beside it |
+
+The plates that came before it are retired: an engraving of 1613
+and two museum marbles, screened into broken blue lines.
 
 ## Colour
 
@@ -131,7 +136,7 @@ page around it from paper to navy.
 | `type-body` | A session picks its target once, from the folder it was opened in. |
 | `type-small` | The output of each run is saved with the rig. |
 | `type-mono` | hermes config set terminal.backend onsite |
-| `type-plate` | Plate I. Jupiter and Mercury at the house of Philemon and Baucis. |
+| `type-plate` | Hermes in marble, with your laptop on his arm. |
 
 <!-- /onsite:specimen -->
 
@@ -349,6 +354,6 @@ the catalog entry pins.
 
 | Asset | File | The catalog's rule |
 | --- | --- | --- |
-| `image` | `docs/brand/banner.png` | 2 to 1, here 1200 by 600. The listing lays the title over its left side, so the plate is on the right. The left half is paper, because the catalog draws a flat blue halftone for entries with no picture |
+| `image` | `docs/brand/banner.png` | 2 to 1, here 1200 by 600. All art and no words, because the catalog's cards and its listing page set the title themselves. The statue is in the middle, so a card's crop keeps him |
 | `screenshots` | the six `.png` files in `docs/screenshots/` | Up to six. The animation there is for the site only. All were taken on a test rig with a scripted model, and the first caption says so |
 | README | `README.md` | Shown as Markdown. Raw HTML is dropped, so it uses none |
