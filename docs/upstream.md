@@ -248,18 +248,31 @@ Asked for: a way for a tool call a person asked for by a click to
 start open. Or `setToolDisclosureOpen` in the SDK. And an open row
 that stays open when the reply ends.
 
-### A failed command's row shows none of what it printed
+### A terminal row hides an output of one line
 
 An open terminal row shows the command, the exit code and the
-output. When the exit code is not 0 it showed the command and the
-code alone. Seen in Hermes Desktop 0.23.2 with `ls -la
-/no/such/folder`: the tool's answer held `ls: cannot access ...` in
-`output`, and the row held `exit 2` and no more. A person has to
-ask the agent what went wrong, or the plugin has to ask the model
-to quote it.
+output. When the output is one line of 160 characters or fewer, it
+shows the command and the code alone. `date`, `pwd`, `whoami` and
+most one-line errors all land there, so a person has to ask the
+agent what the command said, or the plugin has to ask the model to
+quote it.
 
-Asked for: the output of a failed command in its row, as for one
-that worked.
+Seen in Hermes Desktop 0.23.2: `date` and `echo only >&2; exit 3`
+showed no output. `echo one; echo two`, the same with `exit 3`, and
+one line of 200 characters all showed theirs. The exit code plays
+no part. The source on `main` held the same rule on Dec. 7, 2026.
+
+The cause, read in
+`apps/desktop/src/components/assistant-ui/tool/fallback.tsx`:
+`showDetail` is false when `looksRedundant(view.subtitle,
+view.detail)` is true. For a terminal call the subtitle is the
+first line of the output (`toolSubtitle` in
+`fallback-model/index.ts`), so a one-line output always matches it.
+The row's header does not draw that subtitle for a terminal call,
+so the line is drawn nowhere.
+
+Asked for: leave the subtitle out of that check for a terminal
+row, or draw the subtitle.
 
 ### A plugin cannot hand a command to the Terminal pane
 
