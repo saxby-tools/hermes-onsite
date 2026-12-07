@@ -59,16 +59,20 @@ RUN_REPORT_BRIEF = (
 # not print it a second time. A terminal and a chat app show less of
 # it, so there the reply carries it.
 #
-# The app shows nothing a failed command printed, only its exit
-# code, so there the reply carries the error. Seen in Hermes Desktop
-# 0.23.2 with `ls` on a folder that does not exist.
+# The app hides an output of one line. It checks the output against
+# a one-line summary of it, finds them the same, and then draws
+# neither. So there the reply carries that line. Two lines or more
+# show, whether the command failed or not. Seen in Hermes Desktop
+# 0.23.2 with `date`, and with `ls` on a folder that does not exist.
 RUN_REPORT_SHOWN = (
-    "Do not repeat what it printed: the app shows the output on the "
-    "tool call. Say in one short line whether it worked. "
-    f"{RUN_REPORT_BRIEF} If it failed, or a part of the output "
-    "needs pointing out, quote only those lines, in a code fence "
-    f"tagged `{FENCE_TAG}`. The app does not show what a failed "
-    "command printed."
+    "Say in one short line whether it worked. "
+    f"{RUN_REPORT_BRIEF} The app shows what the command printed on "
+    "the tool call, but only when that is two lines or more. So if "
+    "it printed two lines or more, do not repeat them: quote only "
+    "the lines that need pointing out, such as the error when it "
+    "failed. If it printed one line, quote that line, because the "
+    "app hides it and your reply is the only place to read it. "
+    f"Quotes go in a code fence tagged `{FENCE_TAG}`."
 )
 RUN_REPORT_UNSEEN = (
     "Then report what it printed, once, in a code fence tagged "

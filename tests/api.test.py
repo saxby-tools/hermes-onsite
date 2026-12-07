@@ -533,7 +533,7 @@ def test_the_app_shows_output_so_its_run_words_do_not_ask_for_it(tmp_path):
         {"number": 1, "session_ids": ["id-1"]},
     )
 
-    assert "Do not repeat what it printed" in payload["text"]
+    assert "do not repeat them" in payload["text"]
 
 
 def test_asking_for_the_words_sends_nothing_and_marks_nothing(tmp_path):

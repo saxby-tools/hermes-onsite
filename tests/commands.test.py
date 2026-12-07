@@ -75,7 +75,7 @@ def run_words(tmp_path, surface):
 def test_run_in_the_app_does_not_ask_for_the_output_again(tmp_path):
     text = run_words(tmp_path, "desktop")
 
-    assert "Do not repeat what it printed" in text
+    assert "do not repeat them" in text
 
 
 @pytest.mark.parametrize("surface", ["", "cli", "tui", "telegram"])

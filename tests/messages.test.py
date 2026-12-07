@@ -213,7 +213,7 @@ def test_the_run_request_carries_the_exact_command():
 def test_where_output_is_shown_the_reply_does_not_repeat_it():
     text = messages.format_run_request(PROPOSAL, output_shown=True)
 
-    assert "Do not repeat what it printed" in text
+    assert "two lines or more, do not repeat them" in text
     assert "report what it printed" not in text
 
 
@@ -222,14 +222,21 @@ def test_where_output_is_not_shown_the_reply_carries_it_fenced():
 
     assert "report what it printed, once, in a code fence" in text
     assert "tagged `bash`" in text
-    assert "Do not repeat" not in text
+    assert "do not repeat" not in text
+
+
+def test_in_the_app_one_line_of_output_is_quoted():
+    text = messages.format_run_request(PROPOSAL, output_shown=True)
+
+    assert "If it printed one line, quote that line" in text
+    assert "the app hides it" in text
 
 
 def test_in_the_app_a_failed_run_still_quotes_the_error():
     text = messages.format_run_request(PROPOSAL, output_shown=True)
 
-    assert "If it failed" in text
-    assert "does not show what a failed command printed" in text
+    assert "such as the error when it failed" in text
+    assert "code fence tagged `bash`" in text
 
 
 def test_a_run_report_skips_a_clean_exit_and_the_folder():
