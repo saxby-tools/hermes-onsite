@@ -1895,6 +1895,57 @@ pane's icons and type, "themable/inheritable".
 - **What went.** The three plates, the two scripts that made them,
   and the two half-text sources `banner.svg` and `social.svg`.
 
+### 72. The app hides one line of output, so the reply carries it
+
+- **His notes.** Dec. 7. He walked the command cards on his laptop
+  with a real model. `sudo -k && sudo whoami` ran with no password
+  prompt. After it, no `date` command showed any output in its row,
+  and he could not tell whether the two were linked.
+- **They are not linked.** Both come from Hermes, and neither from
+  the plugin.
+- **Entry 70 was wrong about a failed command.** It said the app's
+  row shows nothing a failed command printed. The row hides an
+  output of one line, failed or not, and the `ls` that entry
+  tested with prints one line. `date`, `pwd` and `whoami` are
+  hidden the same way.
+- **The cause.** The app builds a one-line summary of a terminal
+  call from the first line of its output. It leaves the output out
+  of the open row when the two match, and it does not draw the
+  summary for a terminal call. So one line is drawn nowhere. Read
+  in `fallback.tsx` and `fallback-model/index.ts` of version
+  0.23.2. The source on `main` held the same rule that day.
+- **Seen.** In the real app, version 0.23.2, on the rig of entry
+  64: `date` and a failing command with one line showed no output.
+  Two lines showed, and so did two lines from a failing command
+  and one line of 200 characters. In his session the tool's answer
+  held `root` and the date, and the rows held neither.
+- **The reply carries the line.** In the app the Run words now say
+  the row shows output of two lines or more. For those the reply
+  still does not repeat them. For one line the reply quotes it.
+  The words about the error stay, as an example of a line worth
+  pointing out.
+- **Why words and not code.** The plugin cannot draw in a tool row
+  and cannot see the output before the model does. Changing the
+  tool's answer so the row shows it would change what the model
+  reads. Asking the model costs one line of reply. It leans on the
+  model heeding it, as the failure words did, and his model did
+  heed those.
+- **`sudo` with no prompt.** Hermes first runs `sudo -n true` on
+  the target. Where that works it asks for nothing and runs the
+  command as written (`_transform_sudo_command` in
+  `tools/terminal_tool_sudo.py`). His laptop's `sudo` needs no
+  password, so the dialog had no reason to show. The dialog was
+  seen on the rig, where `sudo` does need one.
+- **What that means for a person.** On a machine whose `sudo`
+  needs no password, a proposed `sudo` command runs as root on one
+  click of Run. Hermes' approval card does not cover `sudo` by
+  itself. That is the machine's setting and the click is the
+  person's, so nothing is changed here.
+- **Asked of Hermes.** `docs/upstream.md` now asks for the
+  one-line rule to go, in place of the wrong note about failed
+  commands.
+- **Not seen.** His model with the new words.
+
 ## Open decisions from the brief
 
 | # | Decision | What the build did |
