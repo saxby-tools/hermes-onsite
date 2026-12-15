@@ -60,9 +60,14 @@ const PANE_ID = 'pane'
 // starts the row closed. The plugin kit has no call that opens it,
 // so after a person presses Run the plugin presses the row's own
 // control. If Hermes renames any of these, the row stays closed and
-// nothing else changes. Seen in Hermes Desktop 0.23.2.
+// nothing else changes. Seen in Hermes Desktop 0.23.2 and 1.0.4.
+//
+// From 1.0 the app also folds a finished reply's tool calls into one
+// "Worked for" line, which hides the row. That line has the same
+// kind of control, and it is pressed the same way.
 const SAID_BY_PERSON = '[data-slot="aui_user-message-text"]'
 const OUTPUT_ROW = '[data-tool-row]'
+const OUTPUT_FOLD = '[data-slot="aui_turn-work-summary"]'
 const OUTPUT_CLOSED = 'button[aria-expanded="false"]'
 const OUTPUT_WAIT_MS = 600000
 
@@ -815,11 +820,12 @@ function comesAfter(node, earlier) {
   return (where & globalThis.Node.DOCUMENT_POSITION_FOLLOWING) !== 0
 }
 
-// The row of the first tool call in the reply to the Run message.
-// That call is the command: the message asks for nothing else. The
-// Run message has to be the last thing the person said, so a row in
-// the reply to a later message is never taken for it.
-function findOutputRow(opening) {
+// The first piece of the reply to the Run message that `selector`
+// names. For a tool call's row, that call is the command: the
+// message asks for nothing else. The Run message has to be the last
+// thing the person said, so a piece of the reply to a later message
+// is never taken for it.
+function findInRunReply(opening, selector) {
   const said = listOnPage(SAID_BY_PERSON).at(-1)
 
   if (!said) {
@@ -830,9 +836,26 @@ function findOutputRow(opening) {
     return null
   }
 
-  const row = listOnPage(OUTPUT_ROW).find(item => comesAfter(item, said))
+  const found = listOnPage(selector).find(item => comesAfter(item, said))
 
-  return row ?? null
+  return found ?? null
+}
+
+// Presses the control that opens `piece`, once for each drawing of
+// it. `pressed` holds the drawings already pressed.
+function pressOpen(piece, pressed) {
+  const control = piece?.querySelector(OUTPUT_CLOSED)
+
+  if (!control) {
+    return
+  }
+
+  if (pressed.has(piece)) {
+    return
+  }
+
+  pressed.add(piece)
+  control.click()
 }
 
 // Opens the app's row for a command a person has just pressed Run
@@ -843,6 +866,10 @@ function findOutputRow(opening) {
 // again when the reply is done, closed again. So each drawing of
 // the row is pressed, once. A person who closes the row by hand is
 // not fought, because that drawing was already pressed.
+//
+// From 1.0 the second drawing sits under a closed "Worked for" line.
+// That line is pressed first, and the row is pressed once the app
+// has drawn it underneath.
 //
 // `words` is the Run message. Its first sentence is how the message
 // is found on the page.
@@ -860,19 +887,8 @@ function openOutputWhenDrawn(words) {
   let timer = null
 
   const watcher = new Watcher(() => {
-    const row = findOutputRow(opening)
-    const control = row?.querySelector(OUTPUT_CLOSED)
-
-    if (!control) {
-      return
-    }
-
-    if (pressed.has(row)) {
-      return
-    }
-
-    pressed.add(row)
-    control.click()
+    pressOpen(findInRunReply(opening, OUTPUT_FOLD), pressed)
+    pressOpen(findInRunReply(opening, OUTPUT_ROW), pressed)
   })
 
   stopOutputWatch = () => {

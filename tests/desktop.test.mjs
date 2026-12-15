@@ -656,6 +656,27 @@ function addRow() {
   return control
 }
 
+// Hermes Desktop 1.0 folds a finished reply's tool calls into one
+// line. Its control is the same kind as a row's.
+function addFold() {
+  const fold = document.createElement('div')
+  const control = document.createElement('button')
+
+  fold.setAttribute('data-slot', 'aui_turn-work-summary')
+  control.setAttribute('aria-expanded', 'false')
+  control.presses = 0
+
+  control.addEventListener('click', () => {
+    control.presses += 1
+    control.setAttribute('aria-expanded', 'true')
+  })
+
+  fold.appendChild(control)
+  document.body.appendChild(fold)
+
+  return control
+}
+
 // The plugin watches the page only where the page can be watched.
 // The watch ends on a long timer, which is held here and dropped at
 // the end, so a test does not wait ten minutes for it.
@@ -733,6 +754,43 @@ test('Run opens the row of its command, each time the app draws it', { skip: SKI
     await ready.settle()
 
     assert.equal(redrawn.presses, 1)
+  } finally {
+    restore()
+  }
+})
+
+test('Run opens the folded reply, then the row under it', { skip: SKIP }, async () => {
+  const ready = await setup()
+  const restore = watchablePage()
+
+  try {
+    const earlier = addFold()
+
+    await pressRun(ready)
+
+    addSaid(`${RUN_WORDS} Run it exactly as written.`)
+
+    // The reply is done: the app shows one closed line and no row.
+    const fold = addFold()
+
+    await ready.settle()
+
+    assert.equal(fold.presses, 1)
+    assert.equal(earlier.presses, 0, 'a fold from before the message')
+
+    // Opened, the app draws the row under it, closed.
+    const row = addRow()
+
+    await ready.settle()
+
+    assert.equal(row.presses, 1)
+
+    // A person closes the fold. It is not pressed a second time.
+    fold.setAttribute('aria-expanded', 'false')
+    document.body.appendChild(document.createElement('p'))
+    await ready.settle()
+
+    assert.equal(fold.presses, 1)
   } finally {
     restore()
   }
