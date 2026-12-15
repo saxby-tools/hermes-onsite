@@ -162,31 +162,57 @@ capabilities:
 The submission guide asks the pull request to say what the plugin
 does, which Hermes surfaces it uses and everything the disclosure
 rule covers, with screenshots of anything that has a screen. Saying
-how it differs from entries already listed is our own addition. Four
-are close:
+how it differs from entries already listed is our own addition. The
+catalog that ships with Hermes 1.0.4 has ten entries that run
+commands or change files on a person's own computer. Six are close:
 
+- **`hermes-remote-hands`** is the nearest. It also uses plain SSH
+  and puts no program of its own on the computer. It adds six
+  separate tools for one Mac, beside Hermes' own. Onsite moves
+  Hermes' own terminal and file tools, and handles more than one
+  computer.
+- **`hyperactive`** also uses plain SSH with nothing installed. It
+  adds its own set of device tools, as one part of a larger
+  plugin.
 - **`local-hands`** runs a small program on each computer. It dials
   a hub on the server and asks you before acting. The agent switches
   computers with a tool. Onsite runs no program of its own on your
-  computer and approves in the Hermes client.
+  computer and has no second prompt.
+- **`sidecar`** runs a daemon on the computer, which asks the
+  person at the keyboard.
 - **`hermes-teleoperator`** puts its own receiver program on each
   computer and switches a conversation between computers over SSH.
-  Onsite adds nothing to the computer and picks it from the folder a
-  session is opened in.
+  It routes MCP tools too. Onsite adds nothing to the computer and
+  picks it from the folder a session is opened in.
 - **`tether`** needs Hermes on your computer, which must be a Mac or
   run Windows. You switch by saying "tether" and a name, and the
   person at that computer allows each session on its own screen.
-- **`hermes-remote-hands`** adds six separate tools for one Mac,
-  beside Hermes' own.
 
-None of the four says it picks the computer by folder, or opens a
-folder that exists only on your computer. `tether` has its own panel
-in the desktop app. None says it shows your computer's files in the
-app's file tree, or lists run buttons there.
+The other four are `hermes-tenuo`, `workbench-link`,
+`hermes-drawbridge` and `hostd-client`. Each runs its own program,
+worker or daemon on the computer, or works through the desktop app
+on one shared folder. `hermes-vnc` overlaps onsite's screen-sharing
+route and nothing else.
 
-These lines were checked on Nov. 24 against each plugin's entry in
-the catalog that ships with Hermes 0.23.2. Read them against the
-catalog again on the day.
+None of the ten says it picks the computer by folder, or opens a
+folder that exists only on your computer. None says it shows your
+computer's files in the app's file tree, or lists run buttons
+there. Several have a page or a pane in the desktop app, so a
+desktop part is not a difference. Nor is "installs nothing": two
+others say the same.
+
+Hermes 1.0 can also reach the computer its desktop app runs on, by
+itself. Say so in the pull request, and say what onsite adds: no
+app has to be open on the computer, the CLI, the TUI and editors
+work too, the folder picks the computer, and its files show in the
+file tree. The README's section on Hermes 1.0 has the table.
+
+These lines were checked on Dec. 14 against each plugin's entry in
+the catalog that ships with Hermes 1.0.4. Read them against the
+catalog again on the day. No entry is named `onsite` or anything
+near it. `hermes-ssh` says only that it manages "SSH connections
+and remote workspaces in Hermes Desktop". Read its README before
+filing.
 
 The pull request must also repeat the disclosure, and say where the
 private imports are: in two files, `compat.py` and
