@@ -31,7 +31,7 @@ an optional `path_map` from brain paths to hand paths.
 | Hermes on the host | v0.23.2, commit `ae2a81ccc0`. The brief said 0.23.3. |
 | Hermes on the laptop | 0.23.2, read Nov. 22 once SSH worked. |
 | Desktop app on the laptop | 0.23.2, the same. |
-| `requires_hermes` | `>=0.23.2,<0.24` |
+| `requires_hermes` | `>=0.23.2,<0.24` until Dec. 14, 2026. Then `>=0.23.2,<1.1`, after a run on Hermes v1.0.4. |
 
 ## The verify-first list
 
