@@ -413,11 +413,14 @@ def anchor_file_tools(task_id: str) -> None:
     tool gets host rules, and a macOS host rewrites `/home/...`
     before the path is ever sent. So the environment is built first.
 
-    Hermes also records the terminal's folder under the session key,
-    while the file tools look it up under the task id. In a gateway
-    session those differ, so a relative path would resolve against
-    the home folder instead of the folder the session is in. The
-    folder is copied across before each file tool runs.
+    Hermes also records a session's folder only after its first
+    terminal command, and not always where the file tools look. Up
+    to 0.23 the terminal records it under the session key and the
+    file tools read the task id. From 1.0 both use the session key,
+    but a session whose first call is a file tool has no record yet.
+    Either way a relative path would resolve against the home folder
+    instead of the folder the session is in. So the folder is written
+    under both names before each file tool runs.
     """
 
     from tools.approval import get_current_session_key
@@ -438,7 +441,8 @@ def anchor_file_tools(task_id: str) -> None:
     if not folder.startswith("/"):
         return
 
-    if get_session_cwd(task_id) == folder:
-        return
+    for name in (session_key, task_id):
+        if get_session_cwd(name) == folder:
+            continue
 
-    record_session_cwd(task_id, folder)
+        record_session_cwd(name, folder)
