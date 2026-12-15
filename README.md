@@ -112,13 +112,15 @@ In the examples the host's target is named `mac` and the other is
 - A server that runs Linux or macOS. Hermes also runs on Windows,
   but onsite has never been run on a Windows server and refuses to
   load on one. A target runs Linux or macOS too.
-- Hermes v0.23.2. A later 0.23 release will load the plugin but has
-  not been tried. Hermes 0.24 will not load it. A later release of
-  onsite lifts that once it has been run there. `hermes --version`
-  says what you have, and `hermes update --check` says what an
-  update would bring. Hermes will offer the update. If you take it
-  and `/onsite` is gone, that is why: set `terminal.backend` back to
-  `local` until onsite catches up. See [Limits](#limits).
+- Hermes v0.23.2 or v1.0.4. Those are the two releases onsite has
+  been run on. Any release from 0.23.2 up to the last 1.0 will load
+  the plugin. Hermes 1.1 will not load it. A later release of onsite
+  lifts that once it has been run there. `hermes --version` says
+  what you have, and `hermes update --check` says what an update
+  would bring. Hermes will offer the update. If you take it and
+  `/onsite` is gone, that is why: set `terminal.backend` back to
+  `local` until onsite catches up. See [Limits](#limits) and
+  [Hermes 1.0](#hermes-10).
 - `plugins.isolation: in_process`, which is Hermes' default.
   `hermes config get plugins.isolation` prints it. Hermes cannot run
   a terminal backend under the other setting.
@@ -169,8 +171,9 @@ and in every command on this page.
    hermes plugins install https://github.com/saxby-tools/hermes-onsite/tree/main/onsite --enable
    ```
 
-2. In the desktop app, open Capabilities, then Plugins, and click
-   "Install from Git".
+2. In the desktop app, open Hermes Market, then Plugins, and click
+   "Install from Git". Before Hermes 1.0 the list is under
+   Capabilities, then Plugins.
 3. Paste this address and click "Review repository":
 
    ```text
@@ -186,8 +189,9 @@ right of the app.
 
 For a profile that does not have onsite yet.
 
-1. In the desktop app, open Capabilities, then Plugins, and click
-   "Install from Git".
+1. In the desktop app, open Hermes Market, then Plugins, and click
+   "Install from Git". Before Hermes 1.0 the list is under
+   Capabilities, then Plugins.
 2. Paste this address and click "Review repository":
 
    ```text
@@ -195,7 +199,8 @@ For a profile that does not have onsite yet.
    ```
 
 3. The dialog lists two parts, "Agent plugin" and "Desktop UI".
-   Under "Install for profile", pick the profile to install into.
+   Under "Install for agent", pick the profile to install into.
+   Before Hermes 1.0 the label is "Install for profile".
 4. Click Install. Both parts install and turn on.
 
 ### Troubleshooting
@@ -203,7 +208,7 @@ For a profile that does not have onsite yet.
 | What happens | What to do |
 | --- | --- |
 | The dialog says "No agent or desktop plugin artifacts found in this repository." | The address is missing its folder. Paste the whole address from the option, through `/onsite` or `/onsite/desktop`. |
-| No chip after the install | Open Capabilities, then Plugins, open Onsite and turn on the switch labelled Desktop. |
+| No chip after the install | In the plugin list, find Onsite and turn on its switch. Hermes 1.0 lists it under Installed, as `onsite-desktop`. Before 1.0, open Onsite's entry and turn on the switch labelled Desktop. |
 | Onsite has no Desktop switch | The desktop UI is not on this computer. Run steps 2 to 4 of option 1 again. If the app is on the server itself, click Rescan, beside "Install from Git". |
 | Option 2 says the agent plugin already exists | That profile has it. The desktop UI was still installed. Turn on its Desktop switch. Leave "Force reinstall" off, or it replaces the plugin on the server. |
 | "Install from Git" cannot fetch the address | The computer needs `git`. Without it, copy the desktop UI by hand, below. |
@@ -236,8 +241,11 @@ The command in option 1 has been run into an empty Hermes home, and
 into a fresh profile on Hermes' own Docker image. The address that
 ends in `/onsite/desktop` has been pasted into the real app once, on
 a test rig with app version 0.23.2. It installed and the chip came
-up with no switch to turn on. The address for both parts has not
-been pasted into the real app.
+up with no switch to turn on. The address for both parts has been
+pasted into the real app once, on a test rig with app version 1.0.4,
+for a profile that had no onsite. Both parts installed and the chip
+came up with no switch to turn on. The command in option 1 has also
+been run into a fresh profile on Hermes 1.0.4's Docker image.
 
 <!-- /onsite:notice -->
 
@@ -960,6 +968,55 @@ listed in `onsite/compat.py` and `onsite/screenbackend.py`. A Hermes
 release can
 move them, which is why `requires_hermes` has an upper bound.
 
+## Hermes 1.0
+
+Hermes 1.0 came out on Dec. 8, 2026. onsite loads on it from this
+build on. Hermes 1.0 skips an older copy of onsite, and a profile
+set to the `onsite` backend is then left with no terminal. So
+update onsite first, then Hermes:
+
+```bash
+hermes plugins update onsite
+```
+
+<!-- onsite:notice {"kind": "untested"} -->
+
+What was run on Hermes 1.0.4, on Dec. 14, 2026: phases 1 to 3 of
+the test rig, 69 checks, on Hermes' own Docker image against a
+container that stands in for the laptop. And in the real desktop
+app, version 1.0.4 built from source, with a scripted model: the
+chip, the pane, "New session", "Open project", the file tree, a run
+card and its Run button, Hermes' approval prompt, the settings page
+and both install options. Phase 4, the two screen phases, a real
+model and a person's own install have not been run on 1.0.
+
+<!-- /onsite:notice -->
+
+### Hermes 1.0 can reach your computer by itself
+
+Hermes 1.0 has its own way to let an agent on a server work on your
+computer. The desktop app on that computer runs the agent's
+commands. It needs no SSH and no set-up. If that is all you want,
+you may not need onsite.
+
+This table is from a reading of Hermes 1.0.4's source, not from
+use.
+
+| | Hermes 1.0, built in | onsite |
+| --- | --- | --- |
+| How the server reaches your computer | Through the desktop app, which has to be open there | Over SSH. No app has to be open |
+| Clients | The desktop app | The desktop app, the CLI, the TUI and editors over ACP |
+| Where a chat starts | Your home folder | The project folder you open |
+| Your computer's files in the app's file tree | No | Yes |
+| More than one computer, picked by folder | One for each chat | Yes |
+| Run cards for proposed commands | No | Yes |
+| MCP servers on your computer | No | Yes |
+
+Both can be on at once, and Hermes turns its own on for each agent
+by default. The two have not been run against each other, so what a
+model does when it is offered both ways to one computer is not
+known.
+
 ## Limits
 
 Read these before trusting it with real work.
@@ -969,8 +1026,8 @@ Read these before trusting it with real work.
 - **Private Hermes APIs.** The plugin reuses Hermes' own local, SSH
   and screen-driver code, which is not public plugin API. Those
   imports are in `compat.py` and `screenbackend.py`. It has been run
-  on Hermes 0.23.2 only, and `requires_hermes` stops it loading at
-  0.24.
+  on Hermes 0.23.2 and 1.0.4, and `requires_hermes` stops it loading
+  at 1.1.
 - **"New session" on a named profile widens the session list.** On
   any profile but the default, the button turns on the app's "All
   profiles" view. Without it, Hermes Desktop 0.23.2 leaves the file
@@ -1001,7 +1058,7 @@ Read these before trusting it with real work.
 - **Linux and macOS servers only.** The plugin refuses to load on a
   Windows server. On a Linux server the mount has run in a container
   and nowhere else.
-- **The Bots tab in Hermes Desktop.** The app sends the chip's
+- **The Bots tab in Hermes Desktop 0.23.** The app sends the chip's
   requests to its active profile, which is set in the Sessions tab.
   With a bot's chat open in the Bots tab, the chip can describe a
   different profile. It names the one it asked.
