@@ -585,7 +585,7 @@ Run these from a clone of the repository, on the host. The rig uses a
 profile named `buster` unless you pass `--profile`, and needs Docker
 and `HERMES_HOME`, as in journey 11.
 
-- [ ] Unit tests: 591 pass and one is skipped. One of them runs
+- [ ] Unit tests: 593 pass and one is skipped. One of them runs
       Hermes' own install scan on the plugin and wants the verdict
       "safe", the only one that installs with no question. It
       borrows the scanner from the same Hermes checkout the desktop
