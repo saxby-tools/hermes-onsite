@@ -14,6 +14,10 @@ act on a second machine by itself. See `mcptools`.
 The third tells an agent, once, that `/onsite` moved its session.
 Hermes adds the note to the user's next message. See `moves`.
 
+A call that Hermes 1.0 sends to "your computer" is left alone. That
+is Hermes' own route to the machine its desktop app runs on, and the
+call never reaches a target of ours.
+
 A session-open hook was tried, to learn a session's folder before
 its first message. Hermes fires that hook without the folder in
 scope, so it could not help and was removed.
@@ -45,6 +49,18 @@ FILE_TOOLS = frozenset({
 # target's mount.
 TERMINAL_TOOL = "terminal"
 MOUNT_USERS = FILE_TOOLS | {TERMINAL_TOOL}
+
+# Hermes 1.0 lets a tool call name where it runs. With this value it
+# runs on the computer the desktop app is on, by Hermes' own route.
+DEVICE_ARGUMENT = "device"
+DEVICE_OF_THE_APP = "user"
+
+
+def goes_by_hermes_own_route(arguments) -> bool:
+    if not isinstance(arguments, dict):
+        return False
+
+    return arguments.get(DEVICE_ARGUMENT) == DEVICE_OF_THE_APP
 
 
 def anchor(tool_name: str, task_id: str) -> None:
@@ -129,6 +145,11 @@ def heal_mount(runtime: Runtime) -> None:
 
 def build_hook(runtime: Runtime):
     def before_tool_call(tool_name: str = "", task_id: str = "", **kwargs):
+        # Not ours. Dialing a target for it would only add a wait,
+        # and a long one if the target is asleep.
+        if goes_by_hermes_own_route(kwargs.get("args")):
+            return None
+
         if tool_name in MOUNT_USERS:
             heal_mount(runtime)
 

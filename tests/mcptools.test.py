@@ -211,6 +211,30 @@ def test_the_hook_puts_a_mount_back_for_tools_that_use_the_folder(
     assert len(healed) == 2
 
 
+def test_the_hook_leaves_a_call_for_the_apps_own_computer_alone(
+    monkeypatch,
+):
+    touched = []
+
+    monkeypatch.setattr(hooks, "heal_mount", lambda runtime: touched.append(1))
+    monkeypatch.setattr(
+        hooks,
+        "anchor",
+        lambda tool_name, task_id: touched.append(tool_name),
+    )
+
+    hook = hooks.build_hook(FakeRuntime())
+    theirs = {"path": "notes.txt", "device": "user"}
+    ours = {"path": "notes.txt", "device": "agent"}
+
+    assert hook(tool_name="read_file", task_id="t", args=theirs) is None
+    assert touched == []
+
+    hook(tool_name="read_file", task_id="t", args=ours)
+
+    assert touched == [1, "read_file"]
+
+
 def test_the_hook_only_looks_at_mcp_tools(monkeypatch):
     seen = []
     monkeypatch.setattr(
