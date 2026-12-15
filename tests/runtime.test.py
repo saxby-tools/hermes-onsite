@@ -354,6 +354,14 @@ def test_a_target_the_breaker_holds_shut_is_not_dialed_for_a_mount(
     assert asked == []
 
 
+def answering(built, spec, ok):
+    """Set whether the laptop answers a probe, with no real dialing."""
+
+    result = health.ProbeResult(ok, "" if ok else "no answer in 5s", 1)
+
+    built.gate_for(spec)._probe = lambda target: result
+
+
 def test_a_mount_that_fails_does_not_stop_the_tool_call(
     tmp_path,
     monkeypatch,
@@ -368,3 +376,41 @@ def test_a_mount_that_fails_does_not_stop_the_tool_call(
     built.heal_mount(folder)
 
     assert built.mount_failure("laptop") == "this server has no `sshfs`"
+
+
+def test_what_a_mount_program_said_is_kept_when_the_machine_answers(
+    tmp_path,
+    monkeypatch,
+):
+    built, folder, asked, spec = healing(tmp_path, monkeypatch)
+
+    def refuse(target, mount_root, data_dir, system=None):
+        raise mounts.MountFailed("sshfs: bad mount point")
+
+    monkeypatch.setattr(mounts, "ensure", refuse)
+    answering(built, spec, True)
+
+    with pytest.raises(mounts.MountFailed) as caught:
+        built.mount(spec)
+
+    assert str(caught.value) == "sshfs: bad mount point"
+
+
+def test_a_mount_that_fails_on_a_sleeping_machine_says_it_is_asleep(
+    tmp_path,
+    monkeypatch,
+):
+    built, folder, asked, spec = healing(tmp_path, monkeypatch)
+
+    def refuse(target, mount_root, data_dir, system=None):
+        raise mounts.MountFailed("mount_nfs: Input/output error")
+
+    monkeypatch.setattr(mounts, "ensure", refuse)
+    answering(built, spec, False)
+
+    with pytest.raises(mounts.MountError) as caught:
+        built.mount(spec)
+
+    assert "is not answering. It may be asleep." in str(caught.value)
+    assert "mount_nfs" not in str(caught.value)
+    assert built.mount_failure("laptop") == str(caught.value)

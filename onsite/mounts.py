@@ -136,6 +136,13 @@ class MountError(RuntimeError):
     and, where there is one, what to run."""
 
 
+class MountFailed(MountError):
+    """The mount program was started and it failed. The message
+    holds what the program said, which for a machine that is asleep
+    can be as little as "Input/output error". A fault of set-up,
+    such as a missing program, is a plain `MountError`."""
+
+
 @dataclass(frozen=True)
 class Mounted:
     """A target's disk, mounted on the host."""
@@ -604,7 +611,7 @@ def ensure_mac(spec: TargetSpec, root: Path, state: Path) -> Mounted:
     found = start_helper(spec, root, state)
 
     if found.get("error"):
-        raise MountError(
+        raise MountFailed(
             f"{spec.label} could not be mounted: {found['error']}"
         )
 
@@ -787,7 +794,7 @@ def ensure_linux(spec: TargetSpec, root: Path, state: Path) -> Mounted:
             check=False,
         )
     except (OSError, subprocess.SubprocessError) as error:
-        raise MountError(
+        raise MountFailed(
             f"{spec.label} could not be mounted: {error}"
         ) from None
 
@@ -795,7 +802,7 @@ def ensure_linux(spec: TargetSpec, root: Path, state: Path) -> Mounted:
         said = (done.stderr or done.stdout).strip().splitlines()
         reason = said[-1] if said else f"sshfs exited {done.returncode}"
 
-        raise MountError(f"{spec.label} could not be mounted: {reason}")
+        raise MountFailed(f"{spec.label} could not be mounted: {reason}")
 
     home = ask_home(spec)
 

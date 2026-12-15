@@ -66,6 +66,10 @@ CLEAR_OVERRIDE = "auto"
 # How long a mount that failed is left alone before it is tried again.
 MOUNT_RETRY_SECONDS = 30.0
 
+# Said when a machine's disk cannot be reached because the machine
+# itself does not answer.
+NOT_ANSWERING = "{label} is not answering. It may be asleep."
+
 # How a person writes "where a login on the target lands".
 HOME_MARK = "~"
 HOME_PREFIX = "~/"
@@ -252,6 +256,34 @@ class Runtime:
 
         return OnsiteConfig(default=config.default, targets=targets)
 
+    def _why_not_mounted(
+        self,
+        spec: TargetSpec,
+        error: mounts.MountError,
+    ) -> str:
+        """What to tell a person when a mount fails.
+
+        A mount program asked for a sleeping machine's disk says
+        something like "Input/output error". If the machine does not
+        answer a plain probe either, that is the reason to give. What
+        the program said goes to the log.
+
+        A fault of set-up is said as it is, asleep or not. Waking the
+        machine would not mend it.
+        """
+
+        said = str(error)
+
+        if not isinstance(error, mounts.MountFailed):
+            return said
+
+        if self.gate_for(spec).check().ok:
+            return said
+
+        logger.info("onsite: mount of %s failed: %s", spec.name, said)
+
+        return NOT_ANSWERING.format(label=spec.label)
+
     def mount(self, spec: TargetSpec) -> mounts.Mounted:
         """A target's disk on the host, mounted now if it was not.
 
@@ -277,10 +309,15 @@ class Runtime:
         try:
             found = mounts.ensure(spec, Path(spec.mount), self._data_dir)
         except mounts.MountError as error:
-            with self._mounts_lock:
-                self._mount_failures[spec.name] = (now, str(error))
+            said = self._why_not_mounted(spec, error)
 
-            raise
+            with self._mounts_lock:
+                self._mount_failures[spec.name] = (now, said)
+
+            if said == str(error):
+                raise
+
+            raise mounts.MountError(said) from None
 
         with self._mounts_lock:
             self._mount_failures.pop(spec.name, None)
@@ -384,7 +421,7 @@ class Runtime:
 
         if seen == mounts.FOLDER_AWAY:
             raise mounts.MountError(
-                f"{spec.label} is not answering. It may be asleep."
+                NOT_ANSWERING.format(label=spec.label)
             )
 
         return folder, shown
