@@ -16,6 +16,12 @@ is `test`. Put your own names in. Journeys 1 to 13 touch only the
 config of the profile it is given for the length of a run. That is
 `buster` unless you pass `--profile`.
 
+The boxes name the desktop app's screens as Hermes 0.23 names them.
+Hermes Desktop 1.0 renamed some. Its plugin list is under Hermes
+Market, then Plugins, not Capabilities, then Plugins. Profiles are
+called agents. And a finished reply folds its tool calls into one
+"Worked for" line, which you open to see a row.
+
 ## Before you start
 
 - [ ] From the host, this returns at once with no question. If it
@@ -98,7 +104,9 @@ ls "$(hermes -p qa config path | xargs dirname)/plugins/onsite"
 
 Now the desktop app's part, on the computer the app runs on. **Tried
 once, on a test rig** with app version 0.23.2. It went as the boxes
-below say, and the chip came up with no switch to turn on.
+below say, and the chip came up with no switch to turn on. The
+address for both parts was tried once on app version 1.0.4, the
+same way, and went the same.
 
 - [ ] In the app, open Capabilities, then Plugins, and click "Install
       from Git". Paste this and click "Review repository":
@@ -577,7 +585,7 @@ Run these from a clone of the repository, on the host. The rig uses a
 profile named `buster` unless you pass `--profile`, and needs Docker
 and `HERMES_HOME`, as in journey 11.
 
-- [ ] Unit tests: 589 pass and one is skipped. One of them runs
+- [ ] Unit tests: 591 pass and one is skipped. One of them runs
       Hermes' own install scan on the plugin and wants the verdict
       "safe", the only one that installs with no question. It
       borrows the scanner from the same Hermes checkout the desktop
@@ -587,7 +595,7 @@ and `HERMES_HOME`, as in journey 11.
 uv run --no-project --with pytest --with pillow --with cryptography python -m pytest -q
 ```
 
-- [ ] Desktop tests: 123 pass and none is skipped. They borrow React
+- [ ] Desktop tests: 125 pass and none is skipped. They borrow React
       from a Hermes checkout at `~/.hermes/hermes-agent`, or the
       folder named in `HERMES_SRC`. Without one they are skipped, not
       failed.
