@@ -1013,9 +1013,11 @@ use.
 | MCP servers on your computer | No | Yes |
 
 Both can be on at once, and Hermes turns its own on for each agent
-by default. The two have not been run against each other, so what a
-model does when it is offered both ways to one computer is not
-known.
+by default. They were run in one chat once, on the test rig with a
+scripted model. A call marked for "your computer" ran on the
+computer the app was on, in the home folder. The plain calls ran on
+the laptop through onsite, in the project folder. What a real model
+does when it is offered both ways to one computer is not known.
 
 ## Limits
 
