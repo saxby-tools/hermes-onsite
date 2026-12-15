@@ -80,7 +80,7 @@ description: >-
 maintainer: saxby-tools
 tier: community
 category: tools
-requires_hermes: ">=0.23.2,<0.24"
+requires_hermes: ">=0.23.2,<1.1"
 docs_url: https://saxby-tools.github.io/hermes-onsite/
 image: https://raw.githubusercontent.com/saxby-tools/hermes-onsite/<the same commit>/docs/brand/banner.png
 screenshots:
@@ -95,7 +95,7 @@ platforms: [linux, macos]
 known_issues:
   - "Linux and macOS servers only. Hermes runs on Windows, but this plugin has never been run on a Windows server and refuses to load on one."
   - "The server has to be able to log in to the user's computer over SSH: on the same network or over a VPN. A computer behind a home router with no VPN is not reachable."
-  - "Imports private Hermes modules to reuse Hermes' own SSH, local and screen-driver code: 14 in compat.py and 4 in screenbackend.py. hermes plugins validate lists them as warnings. requires_hermes has an upper bound for that reason, so the plugin stops loading at Hermes 0.24 until it has been run against it."
+  - "Imports private Hermes modules to reuse Hermes' own SSH, local and screen-driver code: 14 in compat.py and 4 in screenbackend.py. hermes plugins validate lists them as warnings. requires_hermes has an upper bound for that reason, so the plugin stops loading at Hermes 1.1 until it has been run against it. It has been run on 0.23.2 and 1.0.4."
   - "Needs plugins.isolation in_process (the default): Hermes cannot hand a terminal environment across the plugin-host boundary."
   - "Hermes only runs a session in a folder that exists on the host, so the plugin mounts each target's disk there. A macOS server needs nothing for it. A Linux server needs the sshfs program, and the error names the install line when it is missing. The Linux mount has run in a container only, never on a real Linux server."
   - "Hermes' own Docker image is not ready for the mount as shipped. It lacks sshfs and the FUSE device, has no place for a mount outside the Hermes home, only lets the desktop app read /opt/data, and only lets file tools write there. The README lists the five things to set up, under Hermes in Docker. Tried on a test rig only."
@@ -103,7 +103,7 @@ known_issues:
   - "Screen control needs either Hermes' screen driver installed on the target by its owner, or screen sharing (VNC) turned on there. Screen sharing sees pixels only: Hermes clicks by position and cannot name a button. Both have been tested only on a Linux X11 desktop. The approval prompt for a screen action cannot name the computer."
   - "Screen sharing borrows two packages Hermes itself ships, Pillow for the picture and cryptography for a VNC password. They are not declared as the plugin's own, and are only imported when a session uses that route."
   - "Editors over ACP: Hermes leaves the screen tool out, and patch only works where the same path exists on both computers."
-  - "In the desktop app's Bots tab the chip follows the app's active profile, which may not be the bot in view. It names the profile it asked."
+  - "In Hermes Desktop 0.23's Bots tab the chip follows the app's active profile, which may not be the bot in view. It names the profile it asked."
   - "A real sleeping laptop, macOS as a target and the mobile apps have not been tested. See the repository's issues."
 capabilities:
   provides_tools:
@@ -123,23 +123,34 @@ capabilities:
       on a clean clone at the commit being listed, against the
       current Hermes release. The path is the plugin's folder, not
       the top of the clone. It passed on Nov. 24 on a copy installed
-      from GitHub, with the one warning about private imports.
-- [ ] If Hermes 0.24 has shipped, the plugin has been run on it and
-      `requires_hermes` raised in `plugin.yaml` and here. An entry
-      that cannot be installed on arrival will be declined.
+      from GitHub, with the one warning about private imports. It
+      passed again on Dec. 14 on Hermes 1.0.4, on a copy installed
+      from GitHub at `19cd140`, without `--install-deps`. Hermes 1.0
+      gives two warnings: the private imports, and the desktop
+      part's use of the app's markup and of `window.hermesDesktop`.
+      Its scanner calls the plugin safe.
+- [x] The plugin has been run on the current Hermes release and
+      `requires_hermes` covers it, in `plugin.yaml` and here. Done
+      for v1.0.4 on Dec. 14: the range ends at 1.1. Hermes 1.0
+      enforces the entry's range, so `hermes plugins install onsite`
+      refuses on a release the range leaves out. Check for a newer
+      release on the day.
 - [x] A banner picture exists with the new name:
       `docs/brand/banner.png`, 1200 by 600, all art and no words,
       because the catalog's cards and listing page set the title
       themselves. It is in the entry as `image`. Pin it to the same
       commit as `sha`.
-- [x] Six screenshots are in `docs/screenshots/`, for `screenshots`
+- [ ] Six screenshots are in `docs/screenshots/`, for `screenshots`
       and for the pull request: a session, the file tree, an
       approval, a run card, the settings page and a laptop that is
       away. They were taken in the real app, version 0.23.2, on a
       test rig: Hermes' own Docker image, a container that stands in
       for the laptop, and a scripted model in place of a real one.
-      Say so in the pull request. Pin each to the same commit as
-      `sha`. The guide's pictures are drawings and must not be listed
+      Say so in the pull request. Hermes Desktop 1.0 has a new
+      look, so these six no longer show the app a reader has. They
+      are to be taken again in the 1.0 app, light and dark. Pin
+      each to the same commit as `sha`. The guide's pictures are
+      drawings and must not be listed
       as screenshots. The animation there, `00-new-session.gif`,
       is for the site alone.
 - [ ] The status line says what is true on the day, in both
