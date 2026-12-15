@@ -106,3 +106,18 @@ def test_a_refused_run_says_how_to_allow_it(tmp_path):
 
     assert "allow_gateway_injection" in said
     assert built.proposals.get("key-1", 1).status == proposals.STATUS_PENDING
+
+
+@pytest.mark.parametrize("leaving", [EOFError, KeyboardInterrupt])
+def test_leaving_the_questions_writes_nothing(
+    monkeypatch, capsys, leaving,
+):
+    def walk_away(args):
+        raise leaving()
+
+    monkeypatch.setattr(commands, "gather_settings", walk_away)
+
+    code = commands.cli_init(None, None)
+
+    assert code == commands.EXIT_USAGE
+    assert commands.INIT_STOPPED in capsys.readouterr().out

@@ -56,6 +56,8 @@ NEXT_STEPS = (
     "plugins.entries.onsite.allow_gateway_injection true",
 )
 
+INIT_STOPPED = "Stopped. Nothing was written."
+
 
 def session_folder(ctx) -> str:
     # In the classic CLI this is the folder Hermes was started in.
@@ -277,6 +279,12 @@ def cli_init(runtime: Runtime, args) -> int:
         wizard.validate(settings)
     except (wizard.FlagError, ConfigError) as error:
         print(error)
+        return EXIT_USAGE
+    except (EOFError, KeyboardInterrupt):
+        # Ctrl-D or Ctrl-C at one of the questions. A person who
+        # walks away from them gets a line, not a traceback.
+        print()
+        print(INIT_STOPPED)
         return EXIT_USAGE
 
     mode = MODE_LIVE if args.apply else MODE_DRY
