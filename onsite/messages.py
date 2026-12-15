@@ -64,6 +64,10 @@ RUN_REPORT_BRIEF = (
 # neither. So there the reply carries that line. Two lines or more
 # show, whether the command failed or not. Seen in Hermes Desktop
 # 0.23.2 with `date`, and with `ls` on a folder that does not exist.
+#
+# Hermes Desktop 1.0 shows the one line. The words stay as they are:
+# a 0.23 app can be joined to a newer server, and a line said twice
+# costs less than a line never shown.
 RUN_REPORT_SHOWN = (
     "Say in one short line whether it worked. "
     f"{RUN_REPORT_BRIEF} The app shows what the command printed on "
