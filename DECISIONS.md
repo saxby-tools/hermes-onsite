@@ -1946,13 +1946,80 @@ pane's icons and type, "themable/inheritable".
   commands.
 - **Not seen.** His model with the new words.
 
+### 73. Hermes 1.0: one fix, one more press and a wider range
+
+- **His notes.** Dec. 14. Hermes 1.0 had shipped on Dec. 8. He had
+  had no time for the open boxes, and asked why they were his to
+  tick at all. He asked whether the one-line rule of entry 72 still
+  held, and for the build to be made ready for 1.0.
+- **The boxes were walked for him.** On his test profile, with his
+  model and his laptop: an install into an empty profile, the
+  set-up command with and without `--apply`, a session in a laptop
+  folder and one in a host folder, `/onsite` to a machine and back,
+  a file written, changed and found on the laptop, the mount, and
+  the screen report. All held. One bug turned up: Ctrl-D at one of
+  `hermes onsite init`'s questions ended in a traceback. It now
+  prints one line. Putting an MCP server on his laptop was not
+  run, because it would install a package there.
+- **Hermes 1.0 skipped the plugin outright.** The range in
+  `plugin.yaml` ended at 0.24, on purpose. A profile set to the
+  `onsite` backend was left with an unknown terminal backend. The
+  README now says to update onsite before Hermes.
+- **One real break on 1.0.** The file tools read a session's
+  folder from the session key now, and the record is only written
+  after a terminal command. A session whose first call was a file
+  tool wrote a relative path into the target's home folder. The
+  plugin had been writing the record under the task id, which 0.23
+  reads and 1.0 does not. It writes both. This was the main path:
+  open a project, ask for an edit.
+- **Three failures that were not breaks.** The rig's "the model is
+  told the session moved" checks failed on 1.0. Inside Hermes' own
+  image the rig's model stub could not take its port, so the checks
+  read an empty log. The note was in the log of the model that did
+  answer, and the checks pass with the port free.
+- **The folded reply.** Hermes Desktop 1.0 folds a finished reply's
+  tool calls into one "Worked for" line. The row that entry 70
+  opens was folded away with it. The plugin now presses that line
+  too, once for each drawing, so a person who closes it is not
+  fought. That is a fourth name from the app's markup.
+- **The one-line rule is gone in 1.0.** `date` and a failing
+  command with one line both show in the row. The Run words of
+  entry 72 stay as they are. A 0.23 app can be joined to a newer
+  server, and one line said twice costs less than one never shown.
+- **Names.** 1.0 lists plugins under Hermes Market, calls profiles
+  agents and has no Sessions tab. The one note of the plugin's
+  that a 1.0 app can show and that named an old place now names
+  the new one. The docs give both.
+- **The range.** `>=0.23.2,<1.1`. Both ends have been run. The
+  releases between them have not.
+- **Hermes 1.0 has its own way to a person's computer.** The
+  desktop app on that computer runs the agent's calls. Read in the
+  source of v1.0.4, not used: it needs the app open there, starts
+  in the home folder, serves the desktop app alone, and has no
+  folder rules, file tree, run cards or MCP. It is on by default.
+  The README has a section that says so and says who may not need
+  onsite. The two have not been run against each other.
+- **Seen.** The rig's phases 1 to 3, 69 checks, pass on v1.0.4 in
+  Hermes' own image and on 0.23.2 on the host, with the same code.
+  In the real desktop app, v1.0.4, run from source with a scripted
+  model: the chip, the pane, "New session", "Open project", the
+  file tree, a run card and Run, the approval prompt and a reject,
+  the settings page on two profiles, and both install options. The
+  install by command ran into a fresh profile from GitHub. Hermes
+  1.0's validator passes with two warnings and its scanner says
+  safe.
+- **Not seen on 1.0.** A real model. A person's own install.
+  Phase 4 and the screen phases. A macOS server. Hermes' own
+  feature and onsite both on. The six screenshots are of the 0.23
+  app and no longer show what a reader has.
+
 ## Open decisions from the brief
 
 | # | Decision | What the build did |
 | --- | --- | --- |
 | 1 | License and repo | AGPL-3.0-or-later, the owner's call. See 6. |
 | 2 | Approval mode | `manual` in the rig. Buster's own is `manual`. |
-| 3 | Upgrades | None. Built against Hermes v0.23.2 as installed. |
+| 3 | Upgrades | None on his machines. Built against Hermes v0.23.2 as installed, and run on v1.0.4 in a container. See 73. |
 | 4 | Run card fallback | Both the card and the pane ship. See 30. |
 | 5 | How much routes to hands | The owner's settings decide. Not written. |
 | 6 | Keeping the laptop awake | A short lock per command. See 26. |
