@@ -61,10 +61,11 @@ right corner, in the status bar, is a chip with a green dot. It reads
 <!-- /onsite:screen -->
 
 If there is no chip at all, the app's half of onsite is missing or
-switched off. Open Capabilities, then Plugins, open Onsite's entry
-and look for a switch labelled Desktop. If it is there, turn it on.
-If it is not, the README has the step that puts the half in place,
-under [Install](../README.md#install).
+switched off. Open Hermes Market, then Plugins, then Installed, and
+look for `onsite-desktop`. If it is there, turn on its switch. If it
+is not, the README has the step that puts the half in place, under
+[Install](../README.md#install). Before Hermes 1.0 the list is under
+Capabilities, then Plugins, and the switch is labelled Desktop.
 
 ## Start work on your computer
 
