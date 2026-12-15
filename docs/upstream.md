@@ -4,7 +4,8 @@ Drafts only. Nothing here has been posted. Each one is written so the
 owner can paste it, edit it or drop it.
 
 All findings are from Hermes v0.23.2, commit `ae2a81ccc0`, read from
-source and then measured on a running install.
+source and then measured on a running install. Each was read again
+against Hermes v1.0.4 on Dec. 14, 2026 only where a section says so.
 
 ## Draft comment for issue #104163
 
@@ -111,6 +112,20 @@ terminal, `write_file("note.txt")` on an SSH backend lands in `~`.
 
 Seen as: `write_file` reporting `/home/dev/rig-note.txt` right after
 a terminal call reported `cwd: /home/dev/Development/sample`.
+
+Hermes 1.0 fixed the mismatch: both now read the session key
+(`tool_session_cwd` in `tools/terminal_tool.py`). One gap is left in
+v1.0.4. The record is written after a terminal command, so a session
+whose first call is a file tool has none, and
+`_ssh_remote_anchor` falls back to `~` even though the live
+environment's `cwd` is the session's folder. Seen as: a session
+opened in `/home/you/Development/api` whose first call was
+`write_file("rig-note.txt")` wrote `/home/you/rig-note.txt`. The
+plugin writes the record itself before each file tool, on both
+versions.
+
+Asked for, on 1.0: fall back to the live environment's `cwd` before
+`~` when the session has no record yet.
 
 ### File-path rules are chosen from the environment's class name
 
@@ -244,9 +259,16 @@ under the message's id, and that id changes when the reply ends, so
 a row opened while the reply comes in closes again and has to be
 pressed a second time.
 
+Hermes Desktop 1.0 adds a second closed door. When a reply ends,
+its tool calls fold into one "Worked for" line
+(`components/assistant-ui/thread/turn-work-fold.tsx`), and the row
+is not on the page until that line is opened. The plugin presses
+that line's control too, which is a fourth name in the app's markup:
+`[data-slot="aui_turn-work-summary"]`. Seen in v1.0.4.
+
 Asked for: a way for a tool call a person asked for by a click to
 start open. Or `setToolDisclosureOpen` in the SDK. And an open row
-that stays open when the reply ends.
+that stays open, and unfolded, when the reply ends.
 
 ### A terminal row hides an output of one line
 
@@ -273,6 +295,14 @@ so the line is drawn nowhere.
 
 Asked for: leave the subtitle out of that check for a terminal
 row, or draw the subtitle.
+
+Fixed in Hermes Desktop 1.0. In v1.0.4 the check matches the detail
+against the title alone, and the comment beside it names this case.
+Seen there on Dec. 14, 2026: `date` and `echo only >&2; exit 3` both
+showed their one line. Nothing to send. The plugin still asks the
+model to quote a one-line output, because a 0.23 app can be joined
+to a newer server, and the plugin does not yet tell the two apart.
+On 1.0 that costs one repeated line.
 
 ### A plugin cannot hand a command to the Terminal pane
 
