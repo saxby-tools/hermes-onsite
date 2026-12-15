@@ -101,6 +101,13 @@ const ALL_PROFILES_KEY = 'hermes.desktop.showAllProfiles'
 // The name Hermes gives the profile that has no name of its own.
 const DEFAULT_PROFILE = 'default'
 
+// Where the app lists its plugins. Hermes Desktop 1.0 moved the list
+// and renamed it. Its plugin kit gained `gatewayProfile` in the same
+// release, which is how the two apps are told apart.
+const PLUGIN_LIST_OLD = 'Capabilities, Plugins'
+const PLUGIN_LIST = 'Hermes Market, Plugins'
+const ATOM_NEW_IN_ONE = 'gatewayProfile'
+
 // Shown on a proposed command when an older host will not let `/run`
 // hand it to the agent. A host that gives the app the words for Run
 // needs no such leave, and never shows this. The command is the one
@@ -2433,6 +2440,14 @@ async function sendFor(profile, path, body) {
   )
 }
 
+function pluginListPlace() {
+  if (hostState()[ATOM_NEW_IN_ONE] === undefined) {
+    return PLUGIN_LIST_OLD
+  }
+
+  return PLUGIN_LIST
+}
+
 function describeErrorFor(profile, error) {
   if (isAppProfile(profile)) {
     return describeError(error)
@@ -2444,7 +2459,7 @@ function describeErrorFor(profile, error) {
 
   return (
     `The "${profile}" profile has no onsite plugin enabled. Enable ` +
-    'it under Capabilities, Plugins, with that profile picked. Or ' +
+    `it under ${pluginListPlace()}, with that profile picked. Or ` +
     'pick another profile here.'
   )
 }

@@ -2526,6 +2526,30 @@ test('a picked profile with no plugin says which profile lacks it', { skip: SKIP
     box.querySelector('[data-onsite-note="error"]').textContent,
     /The "buster" profile has no onsite plugin enabled/
   )
+  assert.match(
+    box.querySelector('[data-onsite-note="error"]').textContent,
+    /under Capabilities, Plugins,/
+  )
+})
+
+test('on Hermes Desktop 1.0 the plugin list is named as that app names it', { skip: SKIP }, async () => {
+  const { box, click } = await openSettings(SAVED, made => {
+    made.host.profiles = { list: async () => TWO_PROFILES }
+    made.host.state.profile = atom('default')
+    made.host.state.gatewayProfile = atom('default')
+    window.hermesDesktop = {
+      api: async () => {
+        throw new Error('HTTP 404')
+      }
+    }
+  })
+
+  await click(box.querySelector('[data-onsite-profile="buster"]'))
+
+  assert.match(
+    box.querySelector('[data-onsite-note="error"]').textContent,
+    /under Hermes Market, Plugins,/
+  )
 })
 
 test('an app with no door to other profiles says whose settings these are', { skip: SKIP }, async () => {
