@@ -10,9 +10,9 @@ Hermes' own approval prompt, in the app you are holding.
 
 **Status: v0.1.0, a first release candidate.** It passes its test
 rig against a container and a real Linux laptop. No person has yet
-walked it through the real clients. It was built on Hermes 0.23.2.
-A later 0.23 release loads it but has not been tried. Hermes 0.24
-does not load it.
+walked it through the real clients. It has been run on Hermes
+0.23.2 and 1.0.4. Any release between them loads it but has not
+been tried. Hermes 1.1 does not load it.
 
 This folder is the plugin. It is all that an install puts on your
 server. The guide, every setting and the test record are on the site
@@ -80,16 +80,18 @@ session" for your home folder. The app's own file tree then shows
 your computer's real files.
 
 Hermes Desktop needs the plugin's desktop part on the computer the
-app runs on. In the app, open Capabilities, then Plugins, click
-"Install from Git" and paste:
+app runs on. In the app, open Hermes Market, then Plugins, click
+"Install from Git" and paste. Before Hermes 1.0 the list is under
+Capabilities, then Plugins.
 
 ```text
 https://github.com/saxby-tools/hermes-onsite/tree/main/onsite/desktop
 ```
 
 It is done when a chip that starts with "onsite" shows at the bottom
-right of the app. If none shows, open Onsite's entry in Capabilities,
-Plugins and turn on its Desktop switch.
+right of the app. If none shows, find Onsite in that list and turn
+on its switch. Hermes 1.0 lists it under Installed, as
+`onsite-desktop`.
 
 ## What it touches
 
@@ -143,7 +145,7 @@ Read this before you turn it on.
   your next message to tell the agent.
 - **It imports private Hermes modules** to reuse Hermes' own SSH,
   local and screen-driver code. A Hermes release can move them,
-  which is why it stops loading at Hermes 0.24.
+  which is why it stops loading at Hermes 1.1.
 - **No telemetry, no other network calls, no self-update.**
 
 ## Limits
