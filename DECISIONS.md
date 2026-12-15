@@ -1998,7 +1998,15 @@ pane's icons and type, "themable/inheritable".
   in the home folder, serves the desktop app alone, and has no
   folder rules, file tree, run cards or MCP. It is on by default.
   The README has a section that says so and says who may not need
-  onsite. The two have not been run against each other.
+  onsite. The two were then run in one chat, in the 1.0.4 app with
+  a scripted model: a call marked for the app's computer ran there,
+  in the home folder, and the plain calls ran on the laptop through
+  onsite. The hook now leaves a call on Hermes' route alone, so it
+  does not dial a target the call will never touch.
+- **A sleeping laptop.** His laptop went to sleep during the run.
+  Asking for its disk then printed the mount program's own words,
+  "Input/output error". It now says the machine is not answering
+  and may be asleep. A command sent to it already said so.
 - **Seen.** The rig's phases 1 to 3, 69 checks, pass on v1.0.4 in
   Hermes' own image and on 0.23.2 on the host, with the same code.
   In the real desktop app, v1.0.4, run from source with a scripted
@@ -2009,9 +2017,9 @@ pane's icons and type, "themable/inheritable".
   1.0's validator passes with two warnings and its scanner says
   safe.
 - **Not seen on 1.0.** A real model. A person's own install.
-  Phase 4 and the screen phases. A macOS server. Hermes' own
-  feature and onsite both on. The six screenshots are of the 0.23
-  app and no longer show what a reader has.
+  Phase 4 and the screen phases. A macOS server. A real model
+  offered both Hermes' route and onsite. The six screenshots are of
+  the 0.23 app and no longer show what a reader has.
 
 ## Open decisions from the brief
 
