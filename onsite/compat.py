@@ -49,9 +49,6 @@ SESSION_KEY_VAR = "HERMES_SESSION_KEY"
 # Where the app's backend records the client a session came from.
 SESSION_SOURCE_VAR = "HERMES_SESSION_SOURCE"
 
-# Hermes' own switch for a plugin that puts a message into a chat.
-INJECTION_KEY = "allow_gateway_injection"
-
 # Where Hermes looks for the terminal backend when config.yaml does
 # not name one. `hermes config set terminal.backend` writes both.
 BACKEND_ENV_VAR = "TERMINAL_ENV"
@@ -84,12 +81,14 @@ __all__ = [
     "data_dir",
     "drop_current_environment",
     "environment_key",
+    "is_interrupted",
     "load_settings",
+    "plain_environment",
     "plugins_dir",
-    "run_allowed",
     "save_settings",
     "select_backend",
     "terminal_persistence",
+    "working_folder",
 ]
 
 
@@ -143,26 +142,6 @@ def backend_selected() -> bool:
     """
 
     return backend_name() == BACKEND_NAME
-
-
-def run_allowed() -> bool:
-    """Whether this profile lets the plugin hand the agent a message.
-
-    `/run` needs it in the TUI and the desktop app. Hermes reads the
-    same key, from the same file, when the message is sent.
-    """
-
-    config = load_config_readonly()
-
-    try:
-        entry = config["plugins"]["entries"][PLUGIN_ID]
-    except (KeyError, TypeError):
-        return False
-
-    if not isinstance(entry, dict):
-        return False
-
-    return entry.get(INJECTION_KEY) is True
 
 
 class SettingsLocked(RuntimeError):
@@ -401,6 +380,56 @@ def live_environment(task_id: str):
     from tools.terminal_tool_lifecycle import get_active_env
 
     return get_active_env(task_id) or ensure_task_env(task_id)
+
+
+def working_folder() -> str:
+    """The folder the calling session's terminal is in now, as a path
+    on the machine it runs on. Empty before its first command."""
+
+    from tools.approval import get_current_session_key
+    from tools.terminal_tool import get_session_cwd
+    from tools.terminal_tool_lifecycle import get_active_env
+
+    environment = get_active_env(environment_key())
+
+    if getattr(environment, "_hermes_backend_name", "") != BACKEND_NAME:
+        return ""
+
+    folder = get_session_cwd(get_current_session_key(default="")) or ""
+
+    # Only a target reached over SSH has folders by two names.
+    translate = getattr(environment, "_onsite_cwd", None)
+
+    if translate is not None:
+        folder = translate(folder)
+
+    folder = folder or getattr(environment, "cwd", "")
+
+    if not isinstance(folder, str):
+        return ""
+
+    return folder if folder.startswith("/") else ""
+
+
+def is_interrupted() -> bool:
+    """Whether the user has stopped the agent in this call."""
+
+    # Hermes 1.0 moved it.
+    try:
+        from tools.context import is_interrupted as stopped
+    except ImportError:
+        from tools.interrupt import is_interrupted as stopped
+
+    return bool(stopped())
+
+
+def plain_environment() -> dict[str, str]:
+    """This process's variables without Hermes' own keys and tokens,
+    for a command the user starts on the host."""
+
+    from tools.environments.local import hermes_subprocess_env
+
+    return hermes_subprocess_env()
 
 
 def anchor_file_tools(task_id: str) -> None:

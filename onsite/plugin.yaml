@@ -34,7 +34,8 @@ optional_env:
     prompt: "Screen sharing (VNC) password"
     password: true
 provides_tools:
-  - propose_command
+  - your_turn
 provides_hooks:
   - pre_tool_call
   - pre_llm_call
+  - subagent_start

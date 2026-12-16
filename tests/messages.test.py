@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import dataclasses
+
 from onsite import config
 from onsite import messages
 from onsite import moves
-from onsite import proposals
 from onsite import rfb
 from onsite import routing
 from onsite import screen
 from onsite import screenshare
+from onsite import turns
 
 
 PARSED = config.parse_config({
@@ -40,12 +42,16 @@ UP = {
     "targets": ["laptop", "mac"],
 }
 
-PROPOSAL = proposals.Proposal(
+TURN = turns.Turn(
     number=3,
-    command="make deploy",
-    why="ships the build",
-    status=proposals.STATUS_PENDING,
+    uid="u3",
+    command="sh login.sh",
+    why="asks for your token",
+    target="laptop",
+    cwd="/home/dev/app",
     at=0.0,
+    status=turns.STATUS_DONE,
+    code=0,
 )
 
 
@@ -154,109 +160,33 @@ def test_a_switch_to_a_dead_target_warns():
     assert "Warning: it is not reachable right now (timed out)." in text
 
 
-def test_the_block_is_numbered_and_says_how_to_run_it():
-    text = messages.format_block(PROPOSAL)
-
-    assert text.startswith("Proposed command #3")
-    assert "```bash\nmake deploy\n```" in text
-    assert "Why: ships the build" in text
-    assert text.endswith("Run it with /run 3")
-
-
-def test_a_copied_block_holds_the_command_and_no_prompt_sign():
-    text = messages.format_block(PROPOSAL)
-
-    assert "$" not in text
-
-
-def test_a_command_with_backticks_cannot_end_its_own_block():
+def test_text_with_backticks_cannot_end_its_own_block():
     ticks = "echo ```done```"
 
     assert messages.fenced(ticks) == ["````bash", ticks, "````"]
 
 
-def test_the_tool_result_says_the_command_has_not_run():
-    text = messages.format_proposal_result(PROPOSAL, with_card=False)
+def test_a_late_report_says_how_it_ended_and_nothing_it_was_not_shown():
+    text = messages.format_turn_report(TURN)
 
-    assert "It has NOT run." in text
-    assert "::onsite-run" not in text
-    assert "make deploy" in text
-
-
-def test_only_the_desktop_gets_the_card_directive():
-    text = messages.format_proposal_result(PROPOSAL, with_card=True)
-
-    assert "It has NOT run." in text
-    assert '\n::onsite-run{n="3"}\n' in text
+    assert "exit code 0" in text
+    assert "```bash\nsh login.sh\n```" in text
+    assert "printed" not in text
 
 
-def test_the_card_is_not_followed_by_the_command_again():
-    text = messages.format_proposal_result(PROPOSAL, with_card=True)
+def test_a_late_report_says_when_the_user_stopped_it():
+    text = messages.format_turn_report(dataclasses.replace(TURN, stopped=True))
 
-    assert "make deploy" not in text
-    assert "do not write the command out again" in text
-
-
-def test_an_app_with_no_card_still_says_how_to_run_it():
-    text = messages.format_proposal_result(PROPOSAL, with_card=True)
-
-    assert text.endswith("Or type `/run 3`.")
+    assert text.startswith("I stopped the command")
+    assert "exit code" not in text
 
 
-def test_the_run_request_carries_the_exact_command():
-    text = messages.format_run_request(PROPOSAL, output_shown=False)
+def test_a_late_report_carries_what_the_user_chose_to_show():
+    shown = dataclasses.replace(TURN, output="Logged in.")
 
-    assert "terminal tool" in text
-    assert text.endswith("```bash\nmake deploy\n```")
-
-
-def test_where_output_is_shown_the_reply_does_not_repeat_it():
-    text = messages.format_run_request(PROPOSAL, output_shown=True)
-
-    assert "two lines or more, do not repeat them" in text
-    assert "report what it printed" not in text
-
-
-def test_where_output_is_not_shown_the_reply_carries_it_fenced():
-    text = messages.format_run_request(PROPOSAL, output_shown=False)
-
-    assert "report what it printed, once, in a code fence" in text
-    assert "tagged `bash`" in text
-    assert "do not repeat" not in text
-
-
-def test_in_the_app_one_line_of_output_is_quoted():
-    text = messages.format_run_request(PROPOSAL, output_shown=True)
-
-    assert "If it printed one line, quote that line" in text
-    assert "the app hides it" in text
-
-
-def test_in_the_app_a_failed_run_still_quotes_the_error():
-    text = messages.format_run_request(PROPOSAL, output_shown=True)
-
-    assert "such as the error when it failed" in text
-    assert "code fence tagged `bash`" in text
-
-
-def test_a_run_report_skips_a_clean_exit_and_the_folder():
-    for shown in (True, False):
-        text = messages.format_run_request(PROPOSAL, output_shown=shown)
-
-        assert "exit code only when it is not 0" in text
-        assert "leave out the working folder" in text
-
-
-def test_a_blocked_run_explains_the_setting():
-    text = messages.format_run_blocked(PROPOSAL)
-
-    assert "allow_gateway_injection" in text
-    assert "make deploy" in text
-
-
-def test_a_missing_number_lists_what_exists():
-    assert "Known: #3." in messages.format_no_proposal(9, [PROPOSAL])
-    assert "Nothing has been proposed" in messages.format_no_proposal(9, [])
+    assert messages.format_turn_report(shown).endswith(
+        "It printed:\n\n```bash\nLogged in.\n```"
+    )
 
 
 def test_the_prompt_note_names_a_remote_target():
@@ -267,7 +197,7 @@ def test_the_prompt_note_names_a_remote_target():
     assert "as user `dev`" in text
     assert "`/home/dev/app`" in text
     assert "[onsite:" in text
-    assert "propose_command" in text
+    assert "`your_turn`" in text
 
 
 def test_the_prompt_note_names_the_local_target():

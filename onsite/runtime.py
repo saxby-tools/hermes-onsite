@@ -44,15 +44,17 @@ from .pins import Pins
 from .pins import SOURCE_OVERRIDE
 from .pins import SOURCE_ROUTE
 from .pins import is_session_key
-from .proposals import Proposals
+from .seat import Seats
 from .store import JsonStore
+from .turns import Turns
 
 
 logger = logging.getLogger(__name__)
 
 PINS_FILE = "pins.json"
 FOLDERS_FILE = "folders.json"
-PROPOSALS_FILE = "proposals.json"
+TURNS_FILE = "turns.json"
+APP_FILE = "app.json"
 BACKEND_FILE = "backend.json"
 
 # Hermes' own backend, the one a profile has when it names none.
@@ -77,6 +79,12 @@ HOME_PREFIX = "~/"
 
 # Hermes' name for a session shown in the desktop app.
 DESKTOP_SURFACE = "desktop"
+
+# When the app's half of the plugin was last heard from. Its window
+# asks less often while it is out of sight, so a while is allowed.
+APP_SEEN = "seen"
+APP_NOTE_SECONDS = 60
+APP_RECENT_SECONDS = 600
 
 
 def no_surface() -> str:
@@ -110,14 +118,13 @@ class Runtime:
         session: SessionReader,
         build_environment: Callable[..., Any],
         save_settings: Callable[[dict], None] | None = None,
-        run_allowed: Callable[[], bool] | None = None,
         backend_selected: Callable[[], bool] | None = None,
         backend_name: Callable[[], str] | None = None,
         select_backend: Callable[[str], None] | None = None,
+        plain_environment: Callable[[], dict[str, str]] | None = None,
     ):
         self._load_settings = load_settings
         self._save_settings = save_settings
-        self._run_allowed = run_allowed
         self._backend_selected = backend_selected
         self._backend_name = backend_name
         self._select_backend = select_backend
@@ -131,15 +138,18 @@ class Runtime:
 
         pins_path = None if data_dir is None else data_dir / PINS_FILE
         folders_path = None if data_dir is None else data_dir / FOLDERS_FILE
-        proposals_path = (
-            None if data_dir is None else data_dir / PROPOSALS_FILE
-        )
+        turns_path = None if data_dir is None else data_dir / TURNS_FILE
+        app_path = None if data_dir is None else data_dir / APP_FILE
         backend_path = None if data_dir is None else data_dir / BACKEND_FILE
 
         self.moves = Moves()
         self.pins = Pins(JsonStore(pins_path))
         self.folders = Folders(JsonStore(folders_path))
-        self.proposals = Proposals(JsonStore(proposals_path))
+        self.turns = Turns(JsonStore(turns_path))
+        self.seats = Seats(plain_environment or dict)
+        # The chats that are subagents, whose cards nobody would see.
+        self.subagents: set[str] = set()
+        self._app_store = JsonStore(app_path)
         self._backend_store = JsonStore(backend_path)
 
     @property
@@ -162,12 +172,38 @@ class Runtime:
     def shown_in_app(self) -> bool:
         """Whether the calling session is shown in the desktop app.
 
-        The app draws a proposed command as a card and shows a
-        command's output on the tool call. A terminal and a chat app
-        do neither, so what the plugin writes differs between them.
+        Only the app can draw a card for a command the user finishes.
         """
 
         return self._session.surface() == DESKTOP_SURFACE
+
+    def note_app(self) -> None:
+        """The app's half of the plugin just asked for its cards.
+
+        It asks every couple of seconds. Once a minute is written.
+        """
+
+        now = time.time()
+
+        if now - self._app_seen_at() < APP_NOTE_SECONDS:
+            return
+
+        self._app_store.update(lambda data: data.update({APP_SEEN: now}))
+
+    def app_draws_cards(self) -> bool:
+        """Whether an app with this plugin's half has been here lately.
+
+        A person can have the plugin on the server and not in their
+        app. A call that waited on a card there would wait for
+        nothing, for minutes.
+        """
+
+        return time.time() - self._app_seen_at() < APP_RECENT_SECONDS
+
+    def _app_seen_at(self) -> float:
+        seen = self._app_store.read().get(APP_SEEN)
+
+        return float(seen) if isinstance(seen, (int, float)) else 0.0
 
     def backend(self) -> str:
         """The terminal backend this profile names, or nothing."""
@@ -219,19 +255,6 @@ class Runtime:
         self._backend_store.update(
             lambda data: data.pop(BACKEND_BEFORE, None),
         )
-
-    def run_allowed(self) -> bool:
-        """Whether `/run` can hand a command to the agent here.
-
-        Asked each time, because the owner can change the setting
-        while Hermes runs. With nobody to ask, the answer is yes, and
-        `/run` itself still says so if Hermes refuses.
-        """
-
-        if self._run_allowed is None:
-            return True
-
-        return bool(self._run_allowed())
 
     def default_mount(self, name: str) -> str:
         """Where a target's disk is mounted when no place is set."""
@@ -713,8 +736,8 @@ def build_runtime() -> Runtime:
         session=session,
         build_environment=build_environment,
         save_settings=compat.save_settings,
-        run_allowed=compat.run_allowed,
         backend_selected=compat.backend_selected,
         backend_name=compat.backend_name,
         select_backend=compat.select_backend,
+        plain_environment=compat.plain_environment,
     )

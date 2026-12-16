@@ -1,4 +1,4 @@
-"""The commands a person types: `/onsite`, `/run` and `hermes onsite`."""
+"""The commands a person types: `/onsite` and `hermes onsite`."""
 
 from __future__ import annotations
 
@@ -21,7 +21,6 @@ from .config import ConfigError
 from .config import KIND_LOCAL
 from .config import TargetSpec
 from .health import probe_target
-from .proposals import STATUS_SENT
 from .runtime import CLEAR_OVERRIDE
 from .runtime import Runtime
 from .runtime import UnknownTarget
@@ -30,10 +29,8 @@ from .runtime import UnknownTarget
 logger = logging.getLogger(__name__)
 
 MAIN_COMMAND = "onsite"
-RUN_COMMAND = "run"
 
 MAIN_HELP = "Show or switch the machine this session's tools run on"
-RUN_HELP = "Ask the agent to run a command it proposed"
 CLI_HELP = "Check and set up the onsite targets"
 
 MODE_DRY = "[DRY RUN]"
@@ -49,11 +46,6 @@ NEXT_STEPS = (
     "Next:",
     "  hermes config set terminal.backend onsite",
     "  hermes onsite status",
-    "",
-    "So that /run can hand a command to the agent in the TUI and the",
-    "desktop app:",
-    "  hermes config set "
-    "plugins.entries.onsite.allow_gateway_injection true",
 )
 
 INIT_STOPPED = "Stopped. Nothing was written."
@@ -143,69 +135,6 @@ def build_onsite_command(ctx, runtime: Runtime):
         )
 
     return main_command
-
-
-def parse_number(raw_args: str) -> int | None:
-    text = (raw_args or "").strip().lstrip("#")
-
-    if not text.isdigit():
-        return None
-
-    return int(text)
-
-
-def hand_to_agent(ctx, text: str, session_key: str) -> bool:
-    """Put `text` into the chat the command came from.
-
-    The session is named whenever Hermes gave one. The desktop app's
-    backend only takes a message for a session it is told by name.
-    With no name it looks for a messaging gateway in its own process,
-    finds none, and the Run button did nothing but print a hint.
-    """
-
-    if session_key:
-        return bool(ctx.inject_message(text, session_key=session_key))
-
-    return bool(ctx.inject_message(text))
-
-
-def build_run_command(ctx, runtime: Runtime):
-    def run_command(
-        raw_args: str = "",
-        session_id: str = "",
-        session_key: str = "",
-        **kwargs,
-    ):
-        bucket = session_key or session_id or ""
-        number = parse_number(raw_args)
-
-        if number is None:
-            return messages.format_run_usage(runtime.proposals.list(bucket))
-
-        proposal = runtime.proposals.get(bucket, number)
-
-        if proposal is None:
-            return messages.format_no_proposal(
-                number,
-                runtime.proposals.list(bucket),
-            )
-
-        # The agent runs it, not this handler. That keeps the command
-        # inside the terminal tool, where Hermes' approval gate is.
-        sent = hand_to_agent(
-            ctx,
-            messages.format_run_request(proposal, runtime.shown_in_app()),
-            session_key,
-        )
-
-        if not sent:
-            return messages.format_run_blocked(proposal)
-
-        runtime.proposals.mark(bucket, number, STATUS_SENT)
-
-        return messages.format_run_sent(proposal)
-
-    return run_command
 
 
 def describe_row(spec) -> dict:
@@ -723,12 +652,6 @@ def register(ctx, runtime: Runtime) -> None:
         build_onsite_command(ctx, runtime),
         description=MAIN_HELP,
         args_hint="[target|auto]",
-    )
-    ctx.register_command(
-        RUN_COMMAND,
-        build_run_command(ctx, runtime),
-        description=RUN_HELP,
-        args_hint="<number>",
     )
     ctx.register_cli_command(
         MAIN_COMMAND,

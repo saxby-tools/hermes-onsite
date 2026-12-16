@@ -8,6 +8,7 @@ from onsite import api
 from onsite import health
 from onsite import mounts
 from onsite import runtime
+from onsite import seat
 
 
 SETTINGS = {
@@ -332,28 +333,6 @@ def test_a_status_without_rows_probes_only_the_session_target(tmp_path):
     assert seen == []
 
 
-def test_status_says_whether_run_can_reach_the_agent(tmp_path):
-    session = runtime.SessionReader(cwd=lambda: "", session_id=lambda: "")
-    answers = [False, True]
-
-    built = runtime.Runtime(
-        load_settings=lambda: {"default": "mac", "targets": {
-            "mac": {"kind": "local"},
-        }},
-        data_dir=tmp_path,
-        session=session,
-        build_environment=lambda *args: object(),
-        run_allowed=lambda: answers.pop(0),
-    )
-
-    assert api.status_payload(built, {})["run_allowed"] is False
-    assert api.status_payload(built, {})["run_allowed"] is True
-
-
-def test_run_is_taken_as_allowed_when_nobody_can_say(tmp_path):
-    assert api.status_payload(build(tmp_path), {})["run_allowed"] is True
-
-
 def test_no_target_is_named_or_probed_when_another_backend_is_selected(
     tmp_path,
 ):
@@ -484,92 +463,261 @@ def test_status_passes_broken_settings_through(tmp_path):
     assert "hermes onsite init" in payload["error"]
 
 
-def test_proposals_are_found_by_any_session_id(tmp_path):
-    built = build(tmp_path)
-    built.proposals.add("session:a", "make test", "runs tests", ids=("id-1",))
-
-    payload = api.proposals_payload(built, {"session_ids": ["nope", "id-1"]})
-
-    assert payload["items"] == [{
-        "number": 1,
-        "command": "make test",
-        "why": "runs tests",
-        "status": "pending",
-    }]
+# ---- commands handed to the user ---------------------------------------
 
 
-def test_no_session_means_no_proposals(tmp_path):
-    assert api.proposals_payload(build(tmp_path), {})["items"] == []
-    assert api.proposals_payload(build(tmp_path), None)["items"] == []
+class FakeSeat:
+    """A terminal that records what it is told."""
+
+    def __init__(self):
+        self.live = True
+        self.started = True
+        self.typed = []
+        self.stopped = False
+        self.shows = "Registry token: "
+
+    def text(self):
+        return self.shows
+
+    def answer(self, words):
+        self.typed.append(words)
+
+        return self.live
+
+    def stop(self):
+        self.stopped = True
 
 
-# ---- the words for the app's Run button --------------------------------
+class FakeSeats:
+    def __init__(self, error=None):
+        self.error = error
+        self.opened = []
+        self.seats = {}
+
+    def open(self, uid, spec, command, folder, on_end):
+        if self.error is not None:
+            raise self.error
+
+        self.opened.append((spec.name, command, folder))
+        self.seats[uid] = FakeSeat()
+        self.end = on_end
+
+    def get(self, uid):
+        return self.seats.get(uid)
+
+    def close(self, uid):
+        self.seats.pop(uid, None)
 
 
-def with_proposal(tmp_path):
-    built = build(tmp_path)
-    built.proposals.add("session:a", "make test", "runs tests", ids=("id-1",))
+ASK = {"number": 1, "session_ids": ["nope", "id-1"]}
+
+
+def with_turn(tmp_path, error=None, **options):
+    built = build(tmp_path, **options)
+    built.seats = FakeSeats(error)
+    built.turns.add(
+        "session:a",
+        "sh login.sh",
+        "asks for your token",
+        target="laptop",
+        cwd="/home/dev/app",
+        ids=("id-1",),
+    )
 
     return built
 
 
-def test_the_app_is_given_the_words_that_ask_for_a_run(tmp_path):
-    payload = api.run_request_payload(
-        with_proposal(tmp_path),
-        {"number": 1, "session_ids": ["nope", "id-1"]},
-    )
+def test_turns_are_found_by_any_session_id(tmp_path):
+    payload = api.turns_payload(with_turn(tmp_path), ASK)
 
-    assert payload["ok"] is True
-    assert payload["number"] == 1
-    assert "Run proposed command #1 now with the terminal tool" in (
-        payload["text"]
-    )
-    assert "make test" in payload["text"]
-
-
-def test_the_app_shows_output_so_its_run_words_do_not_ask_for_it(tmp_path):
-    payload = api.run_request_payload(
-        with_proposal(tmp_path),
-        {"number": 1, "session_ids": ["id-1"]},
-    )
-
-    assert "do not repeat them" in payload["text"]
+    assert payload["items"] == [{
+        "number": 1,
+        "command": "sh login.sh",
+        "why": "asks for your token",
+        "status": "waiting",
+        "code": None,
+        "stopped": False,
+        "label": "laptop",
+        "cwd": "/home/dev/app",
+    }]
 
 
-def test_asking_for_the_words_sends_nothing_and_marks_nothing(tmp_path):
-    built = with_proposal(tmp_path)
-
-    api.run_request_payload(built, {"number": 1, "session_ids": ["id-1"]})
-
-    assert built.proposals.get("id-1", 1).status == "pending"
+def test_no_session_means_no_turns(tmp_path):
+    assert api.turns_payload(build(tmp_path), {})["items"] == []
+    assert api.turns_payload(build(tmp_path), None)["items"] == []
 
 
-def test_a_sent_command_is_remembered_as_sent(tmp_path):
-    built = with_proposal(tmp_path)
+def test_an_app_that_asks_for_its_cards_is_remembered(tmp_path):
+    built = build(tmp_path)
 
-    payload = api.run_sent_payload(
-        built,
-        {"number": 1, "session_ids": ["id-1"]},
-    )
+    assert built.app_draws_cards() is False
 
-    assert payload == {"ok": True, "api_version": api.API_VERSION, "number": 1}
-    assert built.proposals.get("id-1", 1).status == "sent"
+    api.turns_payload(built, {})
+
+    assert built.app_draws_cards() is True
 
 
-@pytest.mark.parametrize("route", [
-    api.run_request_payload,
-    api.run_sent_payload,
-])
-def test_a_command_another_session_proposed_is_not_found(tmp_path, route):
+def test_start_runs_the_command_where_the_chat_is(tmp_path):
+    built = with_turn(tmp_path)
+
+    assert api.start_turn_payload(built, ASK)["ok"] is True
+    assert built.seats.opened == [("laptop", "sh login.sh", "/home/dev/app")]
+    assert built.turns.get("id-1", 1).status == "running"
+
+
+def test_a_second_start_runs_nothing(tmp_path):
+    built = with_turn(tmp_path)
+
+    api.start_turn_payload(built, ASK)
+
+    assert api.start_turn_payload(built, ASK)["ok"] is False
+    assert len(built.seats.opened) == 1
+
+
+def test_a_sleeping_machine_leaves_the_card_to_try_again(tmp_path):
+    built = with_turn(tmp_path, laptop_up=False)
+    payload = api.start_turn_payload(built, ASK)
+
+    assert "may be asleep" in payload["error"]
+    assert built.seats.opened == []
+    assert built.turns.get("id-1", 1).status == "waiting"
+
+
+def test_a_terminal_that_will_not_open_leaves_the_card_too(tmp_path):
+    built = with_turn(tmp_path, error=seat.SeatError("no terminal"))
+    payload = api.start_turn_payload(built, ASK)
+
+    assert payload["error"] == "no terminal"
+    assert built.turns.get("id-1", 1).status == "waiting"
+
+
+def test_what_is_typed_reaches_the_command_and_no_file(tmp_path):
+    built = with_turn(tmp_path)
+
+    api.start_turn_payload(built, ASK)
+
+    payload = api.type_turn_payload(built, {**ASK, "text": "s3cret-value"})
+    uid = built.turns.get("id-1", 1).uid
+
+    assert payload == {"ok": True, "api_version": api.API_VERSION}
+    assert built.seats.get(uid).typed == ["s3cret-value"]
+
+    for path in tmp_path.rglob("*"):
+        if path.is_file():
+            assert "s3cret-value" not in path.read_text()
+
+
+def test_the_card_hides_the_answer_to_a_secret(tmp_path):
+    built = with_turn(tmp_path)
+
+    api.start_turn_payload(built, ASK)
+
+    payload = api.look_turn_payload(built, ASK)
+
+    assert payload["text"] == "Registry token: "
+    assert payload["hidden"] is True
+    assert payload["ready"] is True
+    assert payload["lost"] is False
+
+
+def test_a_command_cut_off_by_a_restart_says_so(tmp_path):
+    built = with_turn(tmp_path)
+
+    api.start_turn_payload(built, ASK)
+    built.seats = FakeSeats()
+
+    assert api.look_turn_payload(built, ASK)["lost"] is True
+
+
+def finish(built, **more):
+    api.start_turn_payload(built, ASK)
+    built.seats.end(0)
+
+    return api.finish_turn_payload(built, {**ASK, **more})
+
+
+def test_the_agent_is_not_shown_the_output_unasked(tmp_path):
+    built = with_turn(tmp_path)
+
+    assert finish(built)["say"] == ""
+
+    done = built.turns.get("id-1", 1)
+
+    assert (done.status, done.code, done.output) == ("done", 0, "")
+
+
+def test_the_agent_is_shown_the_output_when_the_user_says_so(tmp_path):
+    built = with_turn(tmp_path)
+
+    finish(built, share=True)
+
+    assert built.turns.get("id-1", 1).output == "Registry token:"
+
+
+def test_an_agent_that_stopped_waiting_is_told_in_the_chat(tmp_path):
+    built = with_turn(tmp_path)
+
+    built.turns.stop_waiting("id-1", 1)
+
+    assert "exit code 0" in finish(built)["say"]
+
+
+def test_a_running_command_cannot_be_handed_back(tmp_path):
+    built = with_turn(tmp_path)
+
+    api.start_turn_payload(built, ASK)
+
+    assert api.finish_turn_payload(built, ASK)["ok"] is False
+
+
+def test_stop_is_remembered_as_the_users_doing(tmp_path):
+    built = with_turn(tmp_path)
+
+    api.start_turn_payload(built, ASK)
+    api.stop_turn_payload(built, ASK)
+    built.seats.end(130)
+
+    assert api.look_turn_payload(built, ASK)["stopped"] is True
+
+    api.finish_turn_payload(built, ASK)
+
+    done = built.turns.get("id-1", 1)
+
+    assert (done.status, done.stopped) == ("done", True)
+
+
+def test_skip_ends_the_wait_and_the_command(tmp_path):
+    built = with_turn(tmp_path)
+
+    api.start_turn_payload(built, ASK)
+    api.skip_turn_payload(built, ASK)
+
+    assert built.turns.get("id-1", 1).status == "skipped"
+    assert built.seats.seats == {}
+
+
+TURN_ROUTES = [
+    api.start_turn_payload,
+    api.look_turn_payload,
+    api.type_turn_payload,
+    api.stop_turn_payload,
+    api.skip_turn_payload,
+    api.finish_turn_payload,
+]
+
+
+@pytest.mark.parametrize("route", TURN_ROUTES)
+def test_another_chats_command_is_not_found(tmp_path, route):
     payload = route(
-        with_proposal(tmp_path),
+        with_turn(tmp_path),
         {"number": 1, "session_ids": ["someone-else"]},
     )
 
     assert payload["ok"] is False
-    assert "no proposed command #1" in payload["error"]
+    assert "no command #1" in payload["error"]
 
 
+@pytest.mark.parametrize("route", TURN_ROUTES)
 @pytest.mark.parametrize("body", [
     None,
     {},
@@ -578,15 +726,11 @@ def test_a_command_another_session_proposed_is_not_found(tmp_path, route):
     {"number": 0, "session_ids": ["id-1"]},
     {"number": 1.0, "session_ids": ["id-1"]},
 ])
-def test_a_run_has_to_name_its_command_by_number(tmp_path, body):
-    payload = api.run_request_payload(with_proposal(tmp_path), body)
+def test_a_command_has_to_be_named_by_its_number(tmp_path, route, body):
+    payload = route(with_turn(tmp_path), body)
 
     assert payload["ok"] is False
     assert "by its number" in payload["error"]
-
-
-def test_the_status_says_the_host_has_the_words_for_run(tmp_path):
-    assert api.status_payload(build(tmp_path), {})["run_from_app"] is True
 
 
 class Switchboard:

@@ -1,12 +1,13 @@
 """What the status endpoint answers, as plain functions.
 
-The desktop half asks where a session runs and what the agent has
-proposed. It also edits the list of machines, tests one, and says
+The desktop half asks where a session runs and which commands the
+agent has handed to the user, and it starts one and passes on what
+the user types. It also edits the list of machines, tests one, and says
 where a machine's disk is mounted on the host, so a session can be
 started in one of its folders, and lists the folders in one, so a
-person can pick. It turns onsite on and off for the profile, makes a
-key for a machine, and gives the app the words for its Run button.
-Each is answered here so it can be tested with no web server.
+person can pick. It turns onsite on and off for the profile and makes
+a key for a machine. Each is answered here so it can be tested with
+no web server.
 `dashboard/plugin_api.py` only wraps them.
 
 This module imports nothing from Hermes.
@@ -30,9 +31,14 @@ from .mounts import under_mount
 from .paths import TARGET_ROOT
 from .paths import join_target
 from .paths import parent_target
-from .proposals import Proposal
-from .proposals import STATUS_SENT
 from .routing import REASON_MOUNT
+from .runtime import NOT_ANSWERING
+from .seat import MAX_TYPED_CHARS
+from .seat import SeatError
+from .seat import hides_answer
+from .turns import STATUS_ENDED
+from .turns import STATUS_RUNNING
+from .turns import Turn
 
 
 API_VERSION = 1
@@ -298,10 +304,6 @@ def status_payload(runtime, body: Any, with_targets: bool = False) -> dict:
     payload = runtime.status(session_id=session_id, cwd=read_cwd(body))
     payload["api_version"] = API_VERSION
     payload["state"] = state_of(runtime, payload)
-    payload["run_allowed"] = runtime.run_allowed()
-    # This host can give the app the words for its Run button, so the
-    # button does not wait on `run_allowed`. See `run_request_payload`.
-    payload["run_from_app"] = True
     payload["mount_error"] = session_mount_problem(
         runtime,
         payload,
@@ -314,30 +316,53 @@ def status_payload(runtime, body: Any, with_targets: bool = False) -> dict:
     return payload
 
 
-def proposal_to_json(proposal: Proposal) -> dict[str, Any]:
+def turn_to_json(turn: Turn, label: str) -> dict[str, Any]:
     return {
-        "number": proposal.number,
-        "command": proposal.command,
-        "why": proposal.why,
-        "status": proposal.status,
+        "number": turn.number,
+        "command": turn.command,
+        "why": turn.why,
+        "status": turn.status,
+        "code": turn.code,
+        "stopped": turn.stopped,
+        "label": label,
+        "cwd": turn.cwd,
     }
 
 
-def proposals_payload(runtime, body: Any) -> dict:
+def turn_label(config, turn: Turn) -> str:
+    """The name of the machine a command runs on, for its card."""
+
+    if config is None or turn.target not in config.targets:
+        return turn.target
+
+    return config.target(turn.target).name
+
+
+def turns_payload(runtime, body: Any) -> dict:
+    runtime.note_app()
+
+    try:
+        config = runtime.load_config()
+    except ConfigError:
+        config = None
+
     for name in read_ids(body):
-        found = runtime.proposals.list(name)
+        found = runtime.turns.list(name)
 
         if found:
             return {
                 "api_version": API_VERSION,
-                "items": [proposal_to_json(item) for item in found],
+                "items": [
+                    turn_to_json(item, turn_label(config, item))
+                    for item in found
+                ],
             }
 
     return {"api_version": API_VERSION, "items": []}
 
 
 def read_number(body: Any) -> int | None:
-    """The number of the proposed command a request names."""
+    """The number of the command a request names."""
 
     if not isinstance(body, dict):
         return None
@@ -357,63 +382,178 @@ def read_number(body: Any) -> int | None:
     return number
 
 
-def find_proposal(runtime, body: Any):
-    """The proposed command a request names, the session name it is
-    kept under, and a failure to send back when there is none."""
+def find_turn(runtime, body: Any):
+    """The command a request names, the session name it is kept under,
+    and a failure to send back when there is none."""
 
     number = read_number(body)
 
     if number is None:
-        return "", None, failure("Name the proposed command by its number.")
+        return "", None, failure("Name the command by its number.")
 
     for name in read_ids(body):
-        found = runtime.proposals.get(name, number)
+        found = runtime.turns.get(name, number)
 
         if found is not None:
             return name, found, None
 
-    return "", None, failure(
-        f"There is no proposed command #{number} in this session."
-    )
+    return "", None, failure(f"There is no command #{number} in this chat.")
 
 
-def run_request_payload(runtime, body: Any) -> dict:
-    """The words that ask the agent to run a proposed command.
+def start_turn_payload(runtime, body: Any) -> dict:
+    """Run a command the user pressed Start on.
 
-    The app sends them as the person's own message when the person
-    clicks Run. Nothing is put into a chat from here. So the app's
-    button needs no leave from Hermes for a plugin to speak in a
-    chat, which `/run` typed in a terminal still does. The agent
-    runs the command with the terminal tool either way, where
-    Hermes' approval prompt is.
+    The user has read the exact command on its card, and the press is
+    their leave. Nothing else here starts one.
     """
 
-    _, proposal, problem = find_proposal(runtime, body)
+    name, turn, problem = find_turn(runtime, body)
 
     if problem is not None:
         return problem
+
+    try:
+        config = runtime.load_config()
+    except ConfigError as error:
+        return failure(str(error))
+
+    if turn.target not in config.targets:
+        return failure(f"`{turn.target}` is not set up any more.")
+
+    spec = config.target(turn.target)
+
+    # A sleeping machine would leave the card open on nothing.
+    if not runtime.gate_for(spec).check().ok:
+        return failure(NOT_ANSWERING.format(label=spec.label))
+
+    if runtime.turns.start(name, turn.number) is None:
+        return failure("This command was already started or skipped.")
+
+    def on_end(code: int) -> None:
+        runtime.turns.end(name, turn.number, code)
+
+    try:
+        runtime.seats.open(turn.uid, spec, turn.command, turn.cwd, on_end)
+    except SeatError as error:
+        runtime.turns.put_back(name, turn.number)
+
+        return failure(str(error))
+
+    return {"ok": True, "api_version": API_VERSION, "number": turn.number}
+
+
+def look_turn_payload(runtime, body: Any) -> dict:
+    """What a started command shows now, and what it waits for."""
+
+    _, turn, problem = find_turn(runtime, body)
+
+    if problem is not None:
+        return problem
+
+    seat = runtime.seats.get(turn.uid)
+    text = "" if seat is None else seat.text()
 
     return {
         "ok": True,
         "api_version": API_VERSION,
-        "number": proposal.number,
-        "text": messages.format_run_request(proposal, output_shown=True),
+        "status": turn.status,
+        "code": turn.code,
+        "stopped": turn.stopped,
+        "text": text,
+        "ready": seat is not None and seat.live and seat.started,
+        "hidden": hides_answer(text),
+        # A restart of the host took the terminal with it.
+        "lost": seat is None and turn.status == STATUS_RUNNING,
     }
 
 
-def run_sent_payload(runtime, body: Any) -> dict:
-    """Remember that the app sent a proposed command to the agent, so
-    its card reads "Sent" after a reload too."""
+def type_turn_payload(runtime, body: Any) -> dict:
+    """Pass one line the user typed to their command.
 
-    name, proposal, problem = find_proposal(runtime, body)
+    It goes to the command and nowhere else: not into a file, a log or
+    an answer from here.
+    """
+
+    _, turn, problem = find_turn(runtime, body)
 
     if problem is not None:
         return problem
 
-    runtime.proposals.mark(name, proposal.number, STATUS_SENT)
+    words = body.get("text")
 
-    return {"ok": True, "api_version": API_VERSION, "number": proposal.number}
+    if not isinstance(words, str) or len(words) > MAX_TYPED_CHARS:
+        return failure("That is not something to type.")
 
+    seat = runtime.seats.get(turn.uid)
+
+    if seat is None or not seat.answer(words):
+        return failure("The command is not taking any input now.")
+
+    return {"ok": True, "api_version": API_VERSION}
+
+
+def stop_turn_payload(runtime, body: Any) -> dict:
+    name, turn, problem = find_turn(runtime, body)
+
+    if problem is not None:
+        return problem
+
+    seat = runtime.seats.get(turn.uid)
+
+    if seat is not None:
+        # Written down first. The command can end at once.
+        runtime.turns.note_stop(name, turn.number)
+        seat.stop()
+
+    return {"ok": True, "api_version": API_VERSION}
+
+
+def skip_turn_payload(runtime, body: Any) -> dict:
+    name, turn, problem = find_turn(runtime, body)
+
+    if problem is not None:
+        return problem
+
+    runtime.turns.skip(name, turn.number)
+    runtime.seats.close(turn.uid)
+
+    return {"ok": True, "api_version": API_VERSION}
+
+
+def finish_turn_payload(runtime, body: Any) -> dict:
+    """Hand an ended command back to the agent.
+
+    The agent gets the exit code. It gets what was printed only when
+    the user said so. `say` is a message for the app to send when the
+    agent is no longer waiting, and empty when it is.
+    """
+
+    name, turn, problem = find_turn(runtime, body)
+
+    if problem is not None:
+        return problem
+
+    if turn.status != STATUS_ENDED:
+        return failure("The command has not ended yet.")
+
+    seat = runtime.seats.get(turn.uid)
+    output = ""
+
+    if body.get("share") is True and seat is not None:
+        output = seat.text().strip()
+
+    done = runtime.turns.finish(name, turn.number, output)
+
+    if done is None:
+        return failure("This command was already handed back.")
+
+    runtime.seats.close(turn.uid)
+
+    return {
+        "ok": True,
+        "api_version": API_VERSION,
+        "say": messages.format_turn_report(done) if done.late else "",
+    }
 
 
 def failure(message: str) -> dict:

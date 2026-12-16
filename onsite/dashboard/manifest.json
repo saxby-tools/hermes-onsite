@@ -1,7 +1,7 @@
 {
   "name": "onsite",
   "label": "Onsite",
-  "description": "Status and proposed commands for onsite.",
+  "description": "Status and your-turn commands for onsite.",
   "version": "0.1.0",
   "tab": {
     "path": "/onsite",

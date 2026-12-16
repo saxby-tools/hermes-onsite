@@ -6,8 +6,10 @@
  *
  *   1. STATUS CHIP     where this session's tools run, and whether that
  *                      machine answers right now
- *   2. COMMANDS PANE   the commands the agent proposed, with Run and Copy
- *   3. RUN CARD        the same Run and Copy, inline in the transcript
+ *   2. PANE            the machines, and the commands you were handed
+ *   3. YOUR TURN       a command the agent hands you, as a card above
+ *                      the message box: start it, type what it asks
+ *                      for, and hand it back
  *   4. NEW SESSION     start a session on a machine, in the folder
  *                      where its disk is mounted, from the pane
  *   5. SETTINGS PAGE   turn onsite on, and add, edit, test and remove
@@ -28,7 +30,7 @@
  */
 
 import * as sdk from '@hermes/plugin-sdk'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { jsx, jsxs } from 'react/jsx-runtime'
 
 /* ------------------------------------------------------------------ */
@@ -40,36 +42,39 @@ const ID = 'onsite'
 // there reads "onsite" and the screen backend's "onsite-screen", so
 // this one says which part it is.
 const NAME = 'onsite-desktop'
-const DIRECTIVE = 'onsite-run'
 
 // The label the app puts on every session it starts. A session
 // started with no label is filed as a terminal session. It then
 // lacks the tools Hermes gives the app's own sessions, and the host
-// leaves the run card out of the chat, because a terminal cannot
+// shows no card in the chat, because a terminal cannot
 // draw one. Seen in Hermes 0.23.2.
 const SESSION_SOURCE = 'desktop'
 
-// The host's word for a proposed command it has handed to the agent.
-// The same as STATUS_SENT in proposals.py.
-const PROPOSAL_SENT = 'sent'
-const PANE_ID = 'pane'
+// The host's words for where a command it handed you stands. The same
+// as the STATUS names in turns.py.
+const TURN_WAITING = 'waiting'
+const TURN_RUNNING = 'running'
+const TURN_ENDED = 'ended'
+const TURN_DONE = 'done'
+const TURNS_OPEN = [TURN_WAITING, TURN_RUNNING, TURN_ENDED]
 
-// The app's own markup for what a person said in the chat, for the
-// row of a tool call, and for the control that opens a closed row.
-// Hermes Desktop draws what a command printed inside that row, and
-// starts the row closed. The plugin kit has no call that opens it,
-// so after a person presses Run the plugin presses the row's own
-// control. If Hermes renames any of these, the row stays closed and
-// nothing else changes. Seen in Hermes Desktop 0.23.2 and 1.0.4.
-//
-// From 1.0 the app also folds a finished reply's tool calls into one
-// "Worked for" line, which hides the row. That line has the same
-// kind of control, and it is pressed the same way.
-const SAID_BY_PERSON = '[data-slot="aui_user-message-text"]'
-const OUTPUT_ROW = '[data-tool-row]'
-const OUTPUT_FOLD = '[data-slot="aui_turn-work-summary"]'
-const OUTPUT_CLOSED = 'button[aria-expanded="false"]'
-const OUTPUT_WAIT_MS = 600000
+const TURN_WORDS = {
+  [TURN_WAITING]: 'waiting for you',
+  [TURN_RUNNING]: 'running',
+  [TURN_ENDED]: 'ended',
+  skipped: 'skipped'
+}
+
+// How often the host is asked for new cards, and how often a running
+// command is asked what it shows. Both read what the host already has
+// and log in to no machine.
+const TURNS_POLL_MS = 2000
+const LOOK_POLL_MS = 400
+
+// How many past commands the pane lists.
+const TURNS_LISTED = 8
+
+const PANE_ID = 'pane'
 
 const POLL_MS = 5000
 const REQUEST_TIMEOUT_MS = 8000
@@ -108,15 +113,6 @@ const PLUGIN_LIST_OLD = 'Capabilities, Plugins'
 const PLUGIN_LIST = 'Hermes Market, Plugins'
 const ATOM_NEW_IN_ONE = 'gatewayProfile'
 
-// Shown on a proposed command when an older host will not let `/run`
-// hand it to the agent. A host that gives the app the words for Run
-// needs no such leave, and never shows this. The command is the one
-// the README gives.
-const RUN_OFF_NOTE =
-  'Run is off for this profile. Ask Hermes to run it, or copy it. ' +
-  'To turn Run on, on the host: hermes config set ' +
-  'plugins.entries.onsite.allow_gateway_injection true'
-
 // How the app reports a route that the host does not have.
 // The status code alone, not the same digits inside a longer number
 // such as a session's id.
@@ -124,7 +120,9 @@ const NOT_FOUND = /(^|\D)404(\D|$)/
 
 const AREA_CHIP = 'statusBar.right'
 const AREA_PANES = 'panes'
-const AREA_DIRECTIVES = 'transcript.directives'
+// The strip above the message box. The SDK names it, and the plain
+// name is kept for an app whose SDK does not.
+const AREA_CARD = sdk.COMPOSER_AREAS?.top ?? 'composer.top'
 
 const CHIP_ORDER = 120
 
@@ -416,6 +414,12 @@ const CODE_CLASS =
   'block overflow-x-auto whitespace-pre rounded bg-(--ui-surface-sunken) ' +
   'px-2 py-1 font-mono text-[0.75rem]'
 
+// The card's command and what it prints. Both wrap, so the end of a
+// long command cannot hide past the edge.
+const CARD_TEXT_CLASS =
+  'block overflow-auto whitespace-pre-wrap break-words rounded ' +
+  'bg-(--ui-surface-sunken) px-2 py-1 font-mono text-[0.75rem]'
+
 /* ------------------------------------------------------------------ */
 /* Shared state                                                        */
 /* ------------------------------------------------------------------ */
@@ -449,7 +453,6 @@ function useStore(store) {
 }
 
 const statusStore = createStore(null)
-const proposalsStore = createStore([])
 
 // How many copies of the pane are on screen now.
 let openPanes = 0
@@ -458,11 +461,6 @@ let openPanes = 0
 // click that lands before the button greys out must not start a
 // second session.
 const starting = new Set()
-
-// Set while the page is watched for the row of a command a person
-// pressed Run on. Calling it ends the watch. Only the newest Run is
-// watched.
-let stopOutputWatch = null
 
 // Set in register(). The components need the plugin context to call
 // the host, and they are created outside it.
@@ -653,6 +651,14 @@ async function post(path, extra = {}) {
   )
 }
 
+// The same without a line in the console. What a person types into a
+// command may be a password, and the console keeps every body it is
+// shown. It is also used for the polls that ask several times a
+// second.
+function postQuietly(path, body, timeoutMs = REQUEST_TIMEOUT_MS) {
+  return plugin.rest(path, { method: 'POST', body, timeoutMs })
+}
+
 function paneIsOpen() {
   return openPanes > 0
 }
@@ -719,15 +725,6 @@ async function refresh() {
       error: describeError(error)
     })
   }
-
-  try {
-    const answer = await post('/proposals')
-
-    proposalsStore.set(Array.isArray(answer?.items) ? answer.items : [])
-  } catch (error) {
-    // The chip already shows that the host is unreachable. The list
-    // keeps what it had, so a blip does not blank the pane.
-  }
 }
 
 function windowIsHidden() {
@@ -760,203 +757,6 @@ async function copyText(text) {
   }
 
   return false
-}
-
-// Every name the app has for the session a command was proposed in.
-// A card knows its own session. The pane goes by the focused one.
-function runSessionIds(sessionId) {
-  const ids = sessionIds()
-
-  if (typeof sessionId !== 'string') {
-    return ids
-  }
-
-  if (sessionId === '') {
-    return ids
-  }
-
-  return [sessionId, ...ids.filter(id => id !== sessionId)]
-}
-
-// The words that ask the agent to run a proposed command, from the
-// host. An older host has no route for them, and says so with
-// `older`. A host that knows no such command says why in `error`.
-async function askRunWords(number, ids) {
-  try {
-    const answer = await post('/run/request', { number, session_ids: ids })
-
-    if (!answer?.ok) {
-      return { error: answer?.error || `Type /run ${number} in the chat.` }
-    }
-
-    return { text: answer.text }
-  } catch (error) {
-    if (isMissingPlugin(error)) {
-      return { older: true }
-    }
-
-    return { error: describeError(error) }
-  }
-}
-
-// Tells the host a command was sent, so its card reads "Sent" after
-// a reload. A miss here costs only that, so it is not reported.
-async function rememberSent(number, ids) {
-  try {
-    await post('/run/sent', { number, session_ids: ids })
-  } catch (error) {
-    logProblem('could not record that a command was sent', error)
-  }
-
-  refresh()
-}
-
-function listOnPage(selector) {
-  const page = globalThis.document
-
-  if (typeof page?.querySelectorAll !== 'function') {
-    return []
-  }
-
-  return [...page.querySelectorAll(selector)]
-}
-
-function comesAfter(node, earlier) {
-  const where = earlier.compareDocumentPosition(node)
-
-  return (where & globalThis.Node.DOCUMENT_POSITION_FOLLOWING) !== 0
-}
-
-// The first piece of the reply to the Run message that `selector`
-// names. For a tool call's row, that call is the command: the
-// message asks for nothing else. The Run message has to be the last
-// thing the person said, so a piece of the reply to a later message
-// is never taken for it.
-function findInRunReply(opening, selector) {
-  const said = listOnPage(SAID_BY_PERSON).at(-1)
-
-  if (!said) {
-    return null
-  }
-
-  if (!said.textContent.startsWith(opening)) {
-    return null
-  }
-
-  const found = listOnPage(selector).find(item => comesAfter(item, said))
-
-  return found ?? null
-}
-
-// Presses the control that opens `piece`, once for each drawing of
-// it. `pressed` holds the drawings already pressed.
-function pressOpen(piece, pressed) {
-  const control = piece?.querySelector(OUTPUT_CLOSED)
-
-  if (!control) {
-    return
-  }
-
-  if (pressed.has(piece)) {
-    return
-  }
-
-  pressed.add(piece)
-  control.click()
-}
-
-// Opens the app's row for a command a person has just pressed Run
-// on, so what it printed is on screen without a second copy in the
-// reply.
-//
-// The app draws the row twice: once while the reply comes in, and
-// again when the reply is done, closed again. So each drawing of
-// the row is pressed, once. A person who closes the row by hand is
-// not fought, because that drawing was already pressed.
-//
-// From 1.0 the second drawing sits under a closed "Worked for" line.
-// That line is pressed first, and the row is pressed once the app
-// has drawn it underneath.
-//
-// `words` is the Run message. Its first sentence is how the message
-// is found on the page.
-function openOutputWhenDrawn(words) {
-  const Watcher = globalThis.MutationObserver
-  const opening = String(words).split('.')[0]
-
-  if (typeof Watcher !== 'function') {
-    return
-  }
-
-  stopOutputWatch?.()
-
-  const pressed = new WeakSet()
-  let timer = null
-
-  const watcher = new Watcher(() => {
-    pressOpen(findInRunReply(opening, OUTPUT_FOLD), pressed)
-    pressOpen(findInRunReply(opening, OUTPUT_ROW), pressed)
-  })
-
-  stopOutputWatch = () => {
-    watcher.disconnect()
-    globalThis.clearTimeout(timer)
-    stopOutputWatch = null
-  }
-
-  watcher.observe(globalThis.document.body, {
-    childList: true,
-    subtree: true
-  })
-
-  timer = globalThis.setTimeout(stopOutputWatch, OUTPUT_WAIT_MS)
-}
-
-// Asks the agent to run a proposed command, as the person's own
-// message, sent through the app's chat box. The agent then runs it
-// with the terminal tool, so Hermes' approval prompt still applies.
-// Nothing is executed from here.
-//
-// The words come from the host. Because the person's click sends
-// them, the plugin puts nothing into the chat by itself, and Hermes'
-// leave for a plugin that does (`allow_gateway_injection`) is not
-// needed. An older host has no words to give. `/run N` is sent then,
-// as before, and that one does need the leave.
-async function runProposal(number, sessionId) {
-  const submit = sdk.host?.composer?.submit
-
-  if (typeof submit !== 'function') {
-    notify('error', `Type /run ${number} in the chat to run it.`)
-
-    return false
-  }
-
-  const ids = runSessionIds(sessionId)
-  const words = await askRunWords(number, ids)
-
-  if (words.error) {
-    notify('error', words.error)
-
-    return false
-  }
-
-  const text = words.older ? `/run ${number}` : words.text
-  const sent = submit(sessionId ?? null, text)
-
-  if (!sent) {
-    notify('error', `Could not reach the chat box. Type /run ${number}.`)
-
-    return false
-  }
-
-  if (words.older) {
-    return true
-  }
-
-  rememberSent(number, ids)
-  openOutputWhenDrawn(text)
-
-  return true
 }
 
 /* ------------------------------------------------------------------ */
@@ -1052,80 +852,80 @@ function CopyButton({ text }) {
   })
 }
 
-// `wasSent` is what the host remembers. The click alone is forgotten
-// when the app reloads, and the card then offered Run a second time
-// for a command that had already been handed over.
-function RunButton({ number, sessionId, off, wasSent }) {
-  const [clicked, setClicked] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const sent = clicked || wasSent
+// The commands the agent handed over in one chat, asked for again and
+// again while something on screen shows them. The host also takes the
+// asking as proof that this app can draw a card.
+function useTurns(ids) {
+  const [turns, setTurns] = useState([])
+  const names = ids.join('\n')
 
-  const onClick = async () => {
-    setBusy(true)
+  const load = async () => {
+    try {
+      const answer = await postQuietly('/turns', { session_ids: ids })
 
-    if (await runProposal(number, sessionId)) {
-      setClicked(true)
+      setTurns(Array.isArray(answer?.items) ? answer.items : [])
+    } catch {
+      // The chip already shows that the host is unreachable. The list
+      // keeps what it had, so a blip does not take a card away.
     }
-
-    setBusy(false)
   }
 
-  return jsx('button', {
-    className: BUTTON_CLASS,
-    'data-action': 'run',
-    disabled: sent || off || busy,
-    onClick,
-    type: 'button',
-    children: sent ? 'Sent' : 'Run'
-  })
+  useEffect(() => {
+    setTurns([])
+    load()
+
+    const timer = globalThis.setInterval(load, TURNS_POLL_MS)
+
+    return () => globalThis.clearInterval(timer)
+  }, [names])
+
+  return [turns, load]
 }
 
-// Run is off only on a host that can do no better than `/run`, and
-// that says `/run` may not hand a command to the agent. A host that
-// gives the app the words for Run says so, and Run is then never off.
-// A host older than both says nothing, and Run works as it always
-// did.
-function runIsOff(status) {
-  if (status?.run_from_app === true) {
-    return false
+function turnWords(turn) {
+  if (turn.status !== TURN_DONE) {
+    return TURN_WORDS[turn.status] ?? turn.status
   }
 
-  return status?.run_allowed === false
+  if (turn.stopped) {
+    return 'stopped'
+  }
+
+  return turn.code === 0 ? 'done' : `failed (${turn.code})`
 }
 
-function CommandBlock({ number, command, why, sessionId, status }) {
-  const off = runIsOff(useStore(statusStore))
-  const wasSent = status === PROPOSAL_SENT
+function PastTurns({ turns }) {
+  if (turns.length === 0) {
+    return jsx('div', {
+      className: TEXT_MUTED,
+      children:
+        'A command that needs you to type something shows up above ' +
+        'the message box, and is listed here.'
+    })
+  }
 
-  return jsxs('div', {
-    className: 'flex flex-col gap-1 rounded border border-(--ui-border) p-2',
-    'data-proposal': number,
-    children: [
-      jsxs('div', {
-        className: joinClasses('flex items-center justify-between', TEXT_SMALL, TEXT_MUTED),
-        children: [
-          jsx('span', { children: `Proposed command #${number}` }),
-          jsxs('span', {
-            className: 'flex gap-1',
-            children: [
-              jsx(RunButton, { number, sessionId, off, wasSent }),
-              command ? jsx(CopyButton, { text: command }) : null
-            ]
-          })
-        ]
-      }),
-      command
-        ? jsx('code', { className: CODE_CLASS, children: command })
-        : jsx('div', { className: TEXT_MUTED, children: `Run it with /run ${number}.` }),
-      why ? jsx('div', { className: joinClasses(TEXT_SMALL, TEXT_MUTED), children: why }) : null,
-      off
-        ? jsx('div', {
-            className: joinClasses(TEXT_SMALL, TEXT_MUTED),
-            'data-onsite-run-off': true,
-            children: RUN_OFF_NOTE
-          })
-        : null
-    ]
+  return jsx('div', {
+    className: 'flex flex-col gap-1',
+    'data-onsite-turns': true,
+    children: turns
+      .slice(-TURNS_LISTED)
+      .reverse()
+      .map(turn =>
+        jsxs('div', {
+          className: 'flex items-center justify-between gap-2',
+          children: [
+            jsx('code', {
+              className: 'min-w-0 truncate text-[0.75rem]',
+              title: turn.command,
+              children: turn.command
+            }),
+            jsx('span', {
+              className: joinClasses('shrink-0', TEXT_SMALL, TEXT_MUTED),
+              children: turnWords(turn)
+            })
+          ]
+        }, turn.number)
+      )
   })
 }
 
@@ -1221,7 +1021,7 @@ function OnsiteChip() {
 }
 
 /* ------------------------------------------------------------------ */
-/* 2. COMMANDS PANE                                                    */
+/* 2. PANE                                                             */
 /* ------------------------------------------------------------------ */
 
 function openSettings() {
@@ -2254,9 +2054,7 @@ function PaneMachines({ rows }) {
 
 function OnsitePane() {
   const status = useStore(statusStore)
-  const proposals = useStore(proposalsStore)
-  const pending = proposals.filter(item => item.status === 'pending')
-  const sessionId = sessionIds()[0] ?? null
+  const [turns] = useTurns(sessionIds())
 
   useEffect(() => {
     openPanes += 1
@@ -2283,73 +2081,346 @@ function OnsitePane() {
             children: 'Move this session with /onsite <target>.'
           })
         : null,
-      jsx('div', { className: 'font-medium', children: 'Proposed commands' }),
-      pending.length === 0
-        ? jsx('div', {
-            className: TEXT_MUTED,
-            children: 'Nothing is waiting. Commands the agent proposes show up here.'
-          })
-        : pending.map(item =>
-            jsx(
-              CommandBlock,
-              {
-                command: item.command,
-                number: item.number,
-                sessionId,
-                why: item.why
-              },
-              item.number
-            )
-          )
+      jsx('div', { className: 'font-medium', children: 'Your turns' }),
+      jsx(PastTurns, { turns })
     ]
   })
 }
 
 /* ------------------------------------------------------------------ */
-/* 3. RUN CARD                                                         */
+/* 3. YOUR TURN                                                        */
 /* ------------------------------------------------------------------ */
 
-// Attributes come from model output, so the number is checked and
-// nothing else in them is trusted. The command text is looked up on
-// the host by that number. It is never taken from the directive.
-function parseNumber(attrs) {
-  const raw = String(attrs?.n ?? '')
-
-  if (!/^[0-9]{1,6}$/.test(raw)) {
-    return null
+// The strip above the message box is inside the app's own form. A
+// button there with no type also presses Send, or Stop.
+function CardButton({ action, quiet = false, ...props }) {
+  if (sdk.Button) {
+    return jsx(sdk.Button, {
+      'data-action': action,
+      size: 'sm',
+      type: 'button',
+      variant: quiet ? 'ghost' : undefined,
+      ...props
+    })
   }
 
-  return Number(raw)
+  return jsx('button', {
+    className: BUTTON_CLASS,
+    'data-action': action,
+    type: 'button',
+    ...props
+  })
 }
 
-function RunCard({ attrs, sessionId, streaming }) {
-  const proposals = useStore(proposalsStore)
-  const number = parseNumber(attrs)
+// Which chat this message box belongs to. From 1.0 the app says so,
+// and two chats can be side by side. Before that the chat in view is
+// the only one there is.
+function useCardChat() {
+  const own = sdk.useComposerSession?.()
 
-  useEffect(() => {
-    // A card can render before the poll that would know its command.
-    if (!streaming) {
-      refresh()
-    }
-  }, [streaming, number])
+  if (!own) {
+    const ids = sessionIds()
 
-  if (number === null) {
+    return { ids, sessionId: ids[0] ?? null }
+  }
+
+  const ids = [own.storedSessionId, own.sessionId].filter(Boolean)
+
+  return { ids: [...new Set(ids)], sessionId: own.sessionId ?? null }
+}
+
+function YourTurns() {
+  const { ids, sessionId } = useCardChat()
+  const [turns, reload] = useTurns(ids)
+  const turn = turns.find(item => TURNS_OPEN.includes(item.status))
+
+  if (!turn) {
     return null
   }
 
-  const found = proposals.find(item => item.number === number)
+  return jsx(YourTurn, { ids, reload, sessionId, turn }, turn.number)
+}
 
-  // The transcript sets no space around a directive, and the card
-  // sat tight against the line above it.
-  return jsx('div', {
-    className: 'my-2',
-    children: jsx(CommandBlock, {
-      command: found?.command ?? '',
-      number,
-      sessionId: sessionId === undefined ? null : sessionId,
-      status: found?.status ?? '',
-      why: found?.why ?? ''
-    })
+// What the command shows and waits for, asked for while it runs. A
+// command that is over is asked about once.
+function useLook(turn, ask) {
+  const [look, setLook] = useState(null)
+
+  useEffect(() => {
+    if (turn.status === TURN_WAITING) {
+      return undefined
+    }
+
+    let gone = false
+    let timer = null
+
+    const load = async () => {
+      let answer = null
+
+      try {
+        answer = await ask('/turns/look')
+      } catch {
+        // Asked again below.
+      }
+
+      if (gone) {
+        return
+      }
+
+      if (answer?.ok) {
+        setLook(answer)
+      }
+
+      if (answer?.ok && answer.status !== TURN_RUNNING) {
+        return
+      }
+
+      timer = globalThis.setTimeout(load, LOOK_POLL_MS)
+    }
+
+    load()
+
+    return () => {
+      gone = true
+      globalThis.clearTimeout(timer)
+    }
+  }, [turn.status])
+
+  return look
+}
+
+// One line for the command. It stays hidden from the first letter to
+// Return, even if the command prints something in between.
+function AnswerBox({ hidden, onSend }) {
+  const [typed, setTyped] = useState('')
+  const [mask, setMask] = useState(true)
+  const box = useRef(null)
+
+  // It is only drawn after the person pressed Start, so the caret is
+  // theirs to have.
+  useEffect(() => {
+    box.current?.focus()
+  }, [])
+
+  const onChange = event => {
+    if (typed === '') {
+      setMask(hidden)
+    }
+
+    setTyped(event.target.value)
+  }
+
+  const onKeyDown = async event => {
+    // The app reads keys too, and Return there sends the message.
+    event.stopPropagation()
+
+    if (event.key !== 'Enter' || event.nativeEvent?.isComposing) {
+      return
+    }
+
+    event.preventDefault()
+
+    if (await onSend(typed)) {
+      setTyped('')
+    }
+  }
+
+  return jsx('input', {
+    'aria-label': 'Your answer to the command',
+    autoComplete: 'off',
+    className: INPUT_CLASS,
+    'data-onsite-answer': true,
+    onChange,
+    onKeyDown,
+    placeholder: 'Type your answer and press Return',
+    ref: box,
+    spellCheck: false,
+    type: (typed === '' ? hidden : mask) ? 'password' : 'text',
+    value: typed
+  })
+}
+
+function Screen({ text }) {
+  const box = useRef(null)
+
+  useEffect(() => {
+    if (box.current) {
+      box.current.scrollTop = box.current.scrollHeight
+    }
+  }, [text])
+
+  return jsx('pre', {
+    className: joinClasses(CARD_TEXT_CLASS, 'max-h-60'),
+    'data-onsite-output': true,
+    ref: box,
+    children: text || 'Starting…'
+  })
+}
+
+function handBackWords(code, stopped) {
+  if (stopped) {
+    return 'Continue (you stopped it)'
+  }
+
+  return code === 0 ? 'Continue' : `Continue (it failed: ${code})`
+}
+
+function HandBack({ busy, code, onFinish, stopped }) {
+  const [share, setShare] = useState(false)
+
+  return jsxs('div', {
+    className: 'flex flex-wrap items-center justify-between gap-2',
+    children: [
+      jsxs('label', {
+        className: joinClasses('flex items-center gap-1.5', TEXT_SMALL),
+        children: [
+          jsx('input', {
+            checked: share,
+            onChange: event => setShare(event.target.checked),
+            type: 'checkbox'
+          }),
+          'Show the agent what it printed'
+        ]
+      }),
+      jsx(CardButton, {
+        action: 'finish',
+        disabled: busy,
+        onClick: () => onFinish(share),
+        children: handBackWords(code, stopped)
+      })
+    ]
+  })
+}
+
+function YourTurn({ ids, reload, sessionId, turn }) {
+  const [busy, setBusy] = useState(false)
+  const { number, status } = turn
+  const request = { number, session_ids: ids }
+  const ask = (path, extra) => postQuietly(path, { ...request, ...extra })
+  const look = useLook(turn, ask)
+  const ended = (look?.status ?? status) === TURN_ENDED
+  const lost = look?.lost === true
+  const waiting = status === TURN_WAITING
+  const running = status === TURN_RUNNING && !lost && !ended
+
+  // Says why when the host refuses. The answer comes back either way.
+  const act = async (path, extra, timeoutMs) => {
+    setBusy(true)
+
+    let answer = null
+
+    try {
+      answer = await postQuietly(path, { ...request, ...extra }, timeoutMs)
+    } catch (error) {
+      answer = { ok: false, error: describeError(error) }
+    }
+
+    if (!answer?.ok) {
+      notify('error', answer?.error || 'The host did not answer.')
+    }
+
+    setBusy(false)
+
+    return answer
+  }
+
+  const start = async () => {
+    await act('/turns/start', {}, SCOPED_TIMEOUT_MS)
+    reload()
+  }
+
+  const skip = async () => {
+    await act('/turns/skip')
+    reload()
+  }
+
+  const send = async text => (await act('/turns/type', { text }))?.ok === true
+
+  // `say` is there when the agent stopped waiting. It goes out as the
+  // person's own message, because the press is theirs.
+  const finish = async share => {
+    const answer = await act('/turns/finish', { share })
+
+    reload()
+
+    if (!answer?.say) {
+      return
+    }
+
+    if (!sdk.host?.composer?.submit?.(sessionId, answer.say)) {
+      notify('error', 'The chat took no message. Tell the agent it is done.')
+    }
+  }
+
+  return jsxs('div', {
+    className:
+      'flex flex-col gap-2 rounded-lg border border-(--ui-border) p-3 ' +
+      'text-[0.8125rem]',
+    'data-onsite-turn': number,
+    children: [
+      jsxs('div', {
+        className: 'flex items-start justify-between gap-2',
+        children: [
+          jsx('span', { children: turn.why || 'This command needs you.' }),
+          jsxs('span', {
+            className: 'flex shrink-0 gap-1',
+            children: [
+              waiting || lost
+                ? jsx(CardButton, {
+                    action: 'skip',
+                    disabled: busy,
+                    onClick: skip,
+                    quiet: true,
+                    children: 'Skip'
+                  })
+                : null,
+              waiting
+                ? jsx(CardButton, {
+                    action: 'start',
+                    disabled: busy,
+                    onClick: start,
+                    children: busy ? 'Starting…' : 'Start'
+                  })
+                : null,
+              running
+                ? jsx(CardButton, {
+                    action: 'stop',
+                    onClick: () => act('/turns/stop'),
+                    quiet: true,
+                    children: 'Stop'
+                  })
+                : null
+            ]
+          })
+        ]
+      }),
+      jsx('code', {
+        className: joinClasses(CARD_TEXT_CLASS, 'max-h-40'),
+        children: turn.command
+      }),
+      waiting || lost
+        ? null
+        : jsx(Screen, { text: look?.text ?? '' }),
+      look?.ready && !ended
+        ? jsx(AnswerBox, { hidden: look.hidden, onSend: send })
+        : null,
+      ended
+        ? jsx(HandBack, {
+            busy,
+            code: look?.code ?? turn.code,
+            onFinish: finish,
+            stopped: look?.stopped ?? turn.stopped
+          })
+        : null,
+      jsx('div', {
+        className: joinClasses(TEXT_SMALL, TEXT_MUTED),
+        children: lost
+          ? 'This was cut off when Hermes restarted. Skip it, and ask the ' +
+            'agent again if you still want it.'
+          : `Runs on ${turn.label} in ${turn.cwd}. The agent sees none of ` +
+            'this unless you show it.'
+      })
+    ]
   })
 }
 
@@ -3608,7 +3679,7 @@ export default {
   name: NAME,
   description:
     'Shows where a session runs, opens folders on your machines and ' +
-    'runs the commands the agent proposes.',
+    'gives you a place to type what a command asks for.',
   register(ctx) {
     plugin = ctx
 
@@ -3634,7 +3705,7 @@ export default {
       render: () => jsx(OnsiteChip, {})
     })
 
-    // 2. COMMANDS PANE
+    // 2. PANE
     ctx.register({
       id: PANE_ID,
       area: AREA_PANES,
@@ -3643,14 +3714,11 @@ export default {
       render: () => jsx(OnsitePane, {})
     })
 
-    // 3. RUN CARD
+    // 3. YOUR TURN
     ctx.register({
-      id: 'run-card',
-      area: AREA_DIRECTIVES,
-      data: {
-        name: DIRECTIVE,
-        render: props => jsx(RunCard, props)
-      }
+      id: 'your-turn',
+      area: AREA_CARD,
+      render: () => jsx(YourTurns, {})
     })
 
     // 5. SETTINGS. One entry, Onsite, and one page. Older apps have

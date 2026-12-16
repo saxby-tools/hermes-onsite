@@ -83,11 +83,11 @@ def status(body: Any = Body(default=None)) -> dict:
     return api.status_payload(runtime, body, with_targets=api.wants_rows(body))
 
 
-@router.post("/proposals")
-def proposals(body: Any = Body(default=None)) -> dict:
+@router.post("/turns")
+def turns(body: Any = Body(default=None)) -> dict:
     package, runtime = find_runtime()
 
-    return load_api(package).proposals_payload(runtime, body)
+    return load_api(package).turns_payload(runtime, body)
 
 
 @router.post("/targets")
@@ -146,15 +146,43 @@ def browse(body: Any = Body(default=None)) -> dict:
     return load_api(package).browse_payload(runtime, body)
 
 
-@router.post("/run/request")
-def run_request(body: Any = Body(default=None)) -> dict:
+@router.post("/turns/start")
+def start_turn(body: Any = Body(default=None)) -> dict:
     package, runtime = find_runtime()
 
-    return load_api(package).run_request_payload(runtime, body)
+    return load_api(package).start_turn_payload(runtime, body)
 
 
-@router.post("/run/sent")
-def run_sent(body: Any = Body(default=None)) -> dict:
+@router.post("/turns/look")
+def look_turn(body: Any = Body(default=None)) -> dict:
     package, runtime = find_runtime()
 
-    return load_api(package).run_sent_payload(runtime, body)
+    return load_api(package).look_turn_payload(runtime, body)
+
+
+@router.post("/turns/type")
+def type_turn(body: Any = Body(default=None)) -> dict:
+    package, runtime = find_runtime()
+
+    return load_api(package).type_turn_payload(runtime, body)
+
+
+@router.post("/turns/stop")
+def stop_turn(body: Any = Body(default=None)) -> dict:
+    package, runtime = find_runtime()
+
+    return load_api(package).stop_turn_payload(runtime, body)
+
+
+@router.post("/turns/skip")
+def skip_turn(body: Any = Body(default=None)) -> dict:
+    package, runtime = find_runtime()
+
+    return load_api(package).skip_turn_payload(runtime, body)
+
+
+@router.post("/turns/finish")
+def finish_turn(body: Any = Body(default=None)) -> dict:
+    package, runtime = find_runtime()
+
+    return load_api(package).finish_turn_payload(runtime, body)

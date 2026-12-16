@@ -17,7 +17,7 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
-import { test } from 'node:test'
+import { afterEach, test } from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -55,11 +55,14 @@ const UP = {
 
 const DOWN = { ...UP, connected: false, detail: 'connection refused' }
 
-const PROPOSAL = {
+const TURN = {
   number: 1,
-  command: 'echo hi > note.txt',
-  why: 'Leaves a note.',
-  status: 'pending'
+  command: 'sh scripts/login.sh',
+  why: 'Asks for your registry token.',
+  status: 'waiting',
+  code: null,
+  label: 'laptop',
+  cwd: '/home/dev/app'
 }
 
 function findPackage(prefix, name) {
@@ -180,11 +183,15 @@ async function loadPlugin(require, host) {
       'export const host = globalThis.__ONSITE_TEST_HOST__',
       "export const cn = (...parts) => parts.filter(Boolean).join(' ')",
       'export const Codicon = globalThis.__ONSITE_TEST_CODICON__',
+      // Only 1.0 and later have this one.
+      'export const useComposerSession = globalThis.__ONSITE_TEST_CHAT__',
+      '  ? () => globalThis.__ONSITE_TEST_CHAT__',
+      '  : undefined',
       ''
     ].join('\n'),
     react: [
       `import React from ${JSON.stringify(pathToFileURL(reactPath).href)}`,
-      'export const { useEffect, useState } = React',
+      'export const { useEffect, useRef, useState } = React',
       'export default React',
       ''
     ].join('\n'),
@@ -245,8 +252,8 @@ function createContext(backend) {
         return backend.routes[route](options?.body)
       }
 
-      if (route === '/proposals') {
-        return { items: backend.proposals }
+      if (route === '/turns') {
+        return { items: [] }
       }
 
       // A route this stand-in host was not given is one it does not
@@ -279,6 +286,16 @@ function createContext(backend) {
   return { ctx, made }
 }
 
+// What a test has on its page. A card asks the host on a timer, and
+// one left on the page would keep the whole run from ending.
+const drawn = []
+
+afterEach(async () => {
+  for (const takeDown of drawn.splice(0)) {
+    await takeDown()
+  }
+})
+
 async function setup() {
   const require = createRequire(path.join(REACT_DOM, 'package.json'))
 
@@ -289,7 +306,7 @@ async function setup() {
   const { createRoot } = require('react-dom/client')
   const { host, calls } = createHost()
   const plugin = await loadPlugin(require, host)
-  const backend = { status: UP, proposals: [], fail: '', routes: {} }
+  const backend = { status: UP, fail: '', routes: {} }
   const { ctx, made } = createContext(backend)
 
   const mount = async node => {
@@ -297,9 +314,13 @@ async function setup() {
 
     document.body.appendChild(box)
 
+    const root = createRoot(box)
+
     await React.act(async () => {
-      createRoot(box).render(node)
+      root.render(node)
     })
+
+    drawn.push(() => React.act(async () => root.unmount()))
 
     return box
   }
@@ -348,14 +369,13 @@ test('the file imports only what the desktop loader allows', () => {
   assert.equal(/<[A-Z][A-Za-z]*[\s/>]/.test(source), false, 'no JSX syntax')
 })
 
-test('it registers a chip, a pane and a run card', { skip: SKIP }, async () => {
+test('it registers a chip, a pane and a card', { skip: SKIP }, async () => {
   const { made, plugin } = await setup()
 
   assert.equal(plugin.id, 'onsite')
   assert.equal(made.contributions.chip.area, 'statusBar.right')
   assert.equal(made.contributions.pane.area, 'panes')
-  assert.equal(made.contributions['run-card'].area, 'transcript.directives')
-  assert.equal(made.contributions['run-card'].data.name, 'onsite-run')
+  assert.equal(made.contributions['your-turn'].area, 'composer.top')
   assert.equal(made.intervals.length, 1)
 })
 
@@ -535,438 +555,262 @@ test('a window out of sight does not ask the host', { skip: SKIP }, async () => 
   assert.ok(made.requests.length > before)
 })
 
-test('a host that does not allow /run greys Run out and says how to allow it', { skip: SKIP }, async () => {
-  const { backend, calls, click, made, mount, settle } = await setup()
+/* ------------------------------------------------------------------ */
+/* 3. YOUR TURN                                                        */
+/* ------------------------------------------------------------------ */
 
-  backend.status = { ...UP, run_allowed: false }
-  backend.proposals = [PROPOSAL]
-  await settle(made.intervals[0])
+// A host with one handed-over command that moves the way the real one
+// does, so the card is driven from the outside only.
+function handOver(backend, turn = {}) {
+  const host = {
+    turn: { ...TURN, ...turn },
+    look: { text: 'Registry token: ', ready: true, hidden: true, lost: false },
+    typed: [],
+    say: ''
+  }
 
-  const box = await mount(made.contributions.pane.render())
-  const run = box.querySelector('[data-action="run"]')
-  const note = box.querySelector('[data-onsite-run-off]')
+  const reply = extra => ({ ok: true, ...extra })
+  const routes = backend.routes
 
-  assert.equal(run.disabled, true)
-  assert.match(note.textContent, /Run is off for this profile/)
-  assert.match(note.textContent, /allow_gateway_injection true/)
+  routes['/turns'] = () => ({ items: [host.turn] })
+  routes['/turns/start'] = () => {
+    host.turn = { ...host.turn, status: 'running' }
 
-  await click(run)
+    return reply()
+  }
+  routes['/turns/look'] = () =>
+    reply({ ...host.look, status: host.turn.status, code: host.turn.code })
+  routes['/turns/type'] = body => {
+    host.typed.push(body.text)
 
-  assert.deepEqual(calls.submit, [])
-  assert.ok(box.querySelector('[data-action="copy"]'))
+    return reply()
+  }
+  routes['/turns/stop'] = () => reply()
+  routes['/turns/skip'] = () => {
+    host.turn = { ...host.turn, status: 'skipped' }
+
+    return reply()
+  }
+  routes['/turns/finish'] = body => {
+    host.shared = body.share
+    host.turn = { ...host.turn, status: 'done' }
+
+    return reply({ say: host.say })
+  }
+
+  return host
+}
+
+async function showCard(turn) {
+  const tools = await setup()
+  const host = handOver(tools.backend, turn)
+  const box = await tools.mount(tools.made.contributions['your-turn'].render())
+
+  await tools.settle()
+
+  const press = async action => {
+    await tools.click(box.querySelector(`[data-action="${action}"]`))
+    await tools.settle()
+  }
+
+  const pressReturn = async () => {
+    await tools.settle(() => {
+      box.querySelector('[data-onsite-answer]').dispatchEvent(
+        new window.KeyboardEvent('keydown', {
+          bubbles: true,
+          cancelable: true,
+          key: 'Enter'
+        })
+      )
+    })
+  }
+
+  return { ...tools, box, press, pressReturn, turns: host }
+}
+
+test('a command the agent hands over is a card, with the exact command', { skip: SKIP }, async () => {
+  const { box } = await showCard()
+  const card = box.querySelector('[data-onsite-turn]')
+
+  assert.equal(card.querySelector('code').textContent, 'sh scripts/login.sh')
+  assert.match(card.textContent, /Asks for your registry token/)
+  assert.match(card.textContent, /Runs on laptop in \/home\/dev\/app/)
+  assert.ok(card.querySelector('[data-action="start"]'))
+  assert.equal(card.querySelector('[data-onsite-answer]'), null)
 })
 
-test('a host that gives the app the words for Run never greys it out', { skip: SKIP }, async () => {
+test('every button on the card says it is a plain button', { skip: SKIP }, async () => {
+  const { box, press } = await showCard()
+  const types = () => [...box.querySelectorAll('button')].map(item => item.type)
+
+  assert.deepEqual(types(), ['button', 'button'])
+
+  await press('start')
+
+  assert.deepEqual(types(), ['button'])
+})
+
+test('an answer is hidden, sent once and then gone from the box', { skip: SKIP }, async () => {
+  const { box, choose, press, pressReturn, turns } = await showCard()
+
+  await press('start')
+
+  const answer = box.querySelector('[data-onsite-answer]')
+
+  assert.equal(answer.type, 'password')
+
+  await choose(answer, 's3cret')
+  await pressReturn()
+
+  assert.deepEqual(turns.typed, ['s3cret'])
+  assert.equal(answer.value, '')
+})
+
+test('what a person types is never written to the console', { skip: SKIP }, async () => {
+  const { box, choose, logs, press, pressReturn } = await showCard()
+
+  await press('start')
+  await choose(box.querySelector('[data-onsite-answer]'), 's3cret')
+  await pressReturn()
+
+  assert.ok(!JSON.stringify(logs).includes('s3cret'))
+})
+
+test('a half-typed secret stays hidden when the command says more', { skip: SKIP }, async () => {
+  const { box, choose, press, settle, turns } = await showCard()
+
+  await press('start')
+  await choose(box.querySelector('[data-onsite-answer]'), 's3c')
+
+  turns.look = { ...turns.look, text: 'Continue? ', hidden: false }
+  await settle(() => new Promise(resolve => setTimeout(resolve, 450)))
+
+  assert.equal(box.querySelector('[data-onsite-answer]').type, 'password')
+})
+
+test('a question that is no secret is answered in plain sight', { skip: SKIP }, async () => {
+  const { box, press, settle, turns } = await showCard()
+
+  turns.look = { ...turns.look, text: 'Version: ', hidden: false }
+  await press('start')
+  await settle()
+
+  assert.equal(box.querySelector('[data-onsite-answer]').type, 'text')
+})
+
+test('the agent is shown the output only when the box is ticked', { skip: SKIP }, async () => {
+  const first = await showCard({ status: 'ended', code: 0 })
+
+  await first.press('finish')
+
+  assert.equal(first.turns.shared, false)
+  assert.deepEqual(first.calls.submit, [])
+
+  const second = await showCard({ status: 'ended', code: 0 })
+
+  await second.click(second.box.querySelector('input[type="checkbox"]'))
+  await second.press('finish')
+
+  assert.equal(second.turns.shared, true)
+})
+
+test('a command that failed says so before it is handed back', { skip: SKIP }, async () => {
+  const { box } = await showCard({ status: 'ended', code: 127 })
+
+  assert.equal(
+    box.querySelector('[data-action="finish"]').textContent,
+    'Continue (it failed: 127)'
+  )
+})
+
+test('a command the person stopped is not called a failure', { skip: SKIP }, async () => {
+  const { box } = await showCard({ status: 'ended', code: 255, stopped: true })
+
+  assert.equal(
+    box.querySelector('[data-action="finish"]').textContent,
+    'Continue (you stopped it)'
+  )
+})
+
+test('an agent that stopped waiting is told in the chat', { skip: SKIP }, async () => {
+  const { calls, press, turns } = await showCard({ status: 'ended', code: 0 })
+
+  turns.say = 'I finished the command you handed me.'
+  await press('finish')
+
+  assert.deepEqual(calls.submit, [['stored-1', turns.say]])
+})
+
+test('Skip takes the card away', { skip: SKIP }, async () => {
+  const { box, press } = await showCard()
+
+  await press('skip')
+
+  assert.equal(box.querySelector('[data-onsite-turn]'), null)
+})
+
+test('a machine that is asleep is said, and the card stays', { skip: SKIP }, async () => {
+  const { backend, box, calls, press } = await showCard()
+
+  backend.routes['/turns/start'] = () => ({ ok: false, error: 'It may be asleep.' })
+  await press('start')
+
+  assert.equal(calls.notify.at(-1).message, 'It may be asleep.')
+  assert.equal(box.querySelector('[data-action="start"]').disabled, false)
+})
+
+test('a command cut off by a restart can only be skipped', { skip: SKIP }, async () => {
+  const { backend, box, settle } = await showCard({ status: 'running' })
+
+  backend.routes['/turns/look'] = () => ({ ok: true, lost: true, status: 'running', text: '' })
+  await settle(() => new Promise(resolve => setTimeout(resolve, 450)))
+
+  assert.match(box.textContent, /cut off when Hermes restarted/)
+  assert.deepEqual(
+    [...box.querySelectorAll('button')].map(item => item.dataset.action),
+    ['skip']
+  )
+})
+
+test('from 1.0 a card goes by the chat its message box is in', { skip: SKIP }, async () => {
+  globalThis.__ONSITE_TEST_CHAT__ = { sessionId: 'run-7', storedSessionId: 'kept-7' }
+
+  try {
+    const { calls, made, press, turns } = await showCard({ status: 'ended', code: 0 })
+    const asked = made.requests.find(([route]) => route === '/turns')
+
+    assert.deepEqual(asked[1].body.session_ids, ['kept-7', 'run-7'])
+
+    turns.say = 'Done.'
+    await press('finish')
+
+    assert.deepEqual(calls.submit, [['run-7', 'Done.']])
+  } finally {
+    delete globalThis.__ONSITE_TEST_CHAT__
+  }
+})
+
+test('the pane lists past commands and how each ended', { skip: SKIP }, async () => {
   const { backend, made, mount, settle } = await setup()
 
-  backend.status = { ...UP, run_allowed: false, run_from_app: true }
-  backend.proposals = [PROPOSAL]
-  await settle(made.intervals[0])
-
-  const box = await mount(made.contributions.pane.render())
-
-  assert.equal(box.querySelector('[data-action="run"]').disabled, false)
-  assert.equal(box.querySelector('[data-onsite-run-off]'), null)
-})
-
-test('a host that says nothing about /run leaves Run as it was', { skip: SKIP }, async () => {
-  const { backend, made, mount, settle } = await setup()
-
-  backend.proposals = [PROPOSAL]
-  await settle(made.intervals[0])
-
-  const box = await mount(made.contributions.pane.render())
-
-  assert.equal(box.querySelector('[data-action="run"]').disabled, false)
-  assert.equal(box.querySelector('[data-onsite-run-off]'), null)
-})
-
-const RUN_WORDS = 'Run proposed command #1 now with the terminal tool.'
-
-test('Run sends the host\'s words as the person\'s own message', { skip: SKIP }, async () => {
-  const { backend, calls, click, made, mount, settle } = await setup()
-
-  backend.proposals = [PROPOSAL]
-  backend.routes['/run/request'] = () => ({ ok: true, number: 1, text: RUN_WORDS })
-  backend.routes['/run/sent'] = () => ({ ok: true, number: 1 })
-  await settle(made.intervals[0])
-
-  const box = await mount(made.contributions.pane.render())
-  const run = box.querySelector('[data-action="run"]')
-
-  await click(run)
-
-  const asked = made.requests.filter(([route]) => route.startsWith('/run/'))
-
-  assert.deepEqual(calls.submit, [['stored-1', RUN_WORDS]])
-  assert.deepEqual(asked.map(([route]) => route), ['/run/request', '/run/sent'])
-  assert.deepEqual(asked[0][1].body.number, 1)
-  assert.deepEqual(asked[0][1].body.session_ids, ['stored-1', 'runtime-1'])
-  assert.equal(run.textContent, 'Sent')
-})
-
-test('a run card asks for its words under its own chat first', { skip: SKIP }, async () => {
-  const { backend, calls, click, made, mount, settle } = await setup()
-
-  backend.proposals = [PROPOSAL]
-  backend.routes['/run/request'] = () => ({ ok: true, number: 1, text: RUN_WORDS })
-  backend.routes['/run/sent'] = () => ({ ok: true, number: 1 })
-  await settle(made.intervals[0])
-
-  const render = made.contributions['run-card'].data.render
-  const box = await mount(render({ attrs: { n: '1' }, sessionId: 'chat-7', streaming: false }))
-
-  await click(box.querySelector('[data-action="run"]'))
-
-  const asked = made.requests.find(([route]) => route === '/run/request')
-
-  assert.deepEqual(asked[1].body.session_ids, ['chat-7', 'stored-1', 'runtime-1'])
-  assert.deepEqual(calls.submit, [['chat-7', RUN_WORDS]])
-})
-
-// The app's page, as far as the plugin reads it after Run: what the
-// person said, and the row of a tool call with the control that
-// opens it.
-function addSaid(words) {
-  const said = document.createElement('span')
-
-  said.setAttribute('data-slot', 'aui_user-message-text')
-  said.textContent = words
-  document.body.appendChild(said)
-
-  return said
-}
-
-function addRow() {
-  const row = document.createElement('div')
-  const control = document.createElement('button')
-
-  row.setAttribute('data-tool-row', '')
-  control.setAttribute('aria-expanded', 'false')
-  control.presses = 0
-
-  control.addEventListener('click', () => {
-    control.presses += 1
-    control.setAttribute('aria-expanded', 'true')
+  backend.routes['/turns'] = () => ({
+    items: [
+      { ...TURN, number: 1, status: 'done', code: 0 },
+      { ...TURN, number: 2, status: 'done', code: 2 },
+      { ...TURN, number: 3 }
+    ]
   })
 
-  row.appendChild(control)
-  document.body.appendChild(row)
-
-  return control
-}
-
-// Hermes Desktop 1.0 folds a finished reply's tool calls into one
-// line. Its control is the same kind as a row's.
-function addFold() {
-  const fold = document.createElement('div')
-  const control = document.createElement('button')
-
-  fold.setAttribute('data-slot', 'aui_turn-work-summary')
-  control.setAttribute('aria-expanded', 'false')
-  control.presses = 0
-
-  control.addEventListener('click', () => {
-    control.presses += 1
-    control.setAttribute('aria-expanded', 'true')
-  })
-
-  fold.appendChild(control)
-  document.body.appendChild(fold)
-
-  return control
-}
-
-// The plugin watches the page only where the page can be watched.
-// The watch ends on a long timer, which is held here and dropped at
-// the end, so a test does not wait ten minutes for it.
-function watchablePage() {
-  const realTimeout = globalThis.setTimeout
-  const held = []
-
-  globalThis.MutationObserver = window.MutationObserver
-  globalThis.Node = window.Node
-
-  globalThis.setTimeout = (work, wait, ...rest) => {
-    const timer = realTimeout(work, wait, ...rest)
-
-    if (wait >= 60000) {
-      held.push(timer)
-    }
-
-    return timer
-  }
-
-  return () => {
-    held.forEach(timer => clearTimeout(timer))
-    globalThis.setTimeout = realTimeout
-    delete globalThis.MutationObserver
-    delete globalThis.Node
-  }
-}
-
-async function pressRun(ready) {
-  const { backend, click, made, mount, settle } = ready
-
-  backend.proposals = [PROPOSAL]
-  backend.routes['/run/request'] = () => ({ ok: true, number: 1, text: RUN_WORDS })
-  backend.routes['/run/sent'] = () => ({ ok: true, number: 1 })
-  await settle(made.intervals[0])
-
   const box = await mount(made.contributions.pane.render())
 
-  await click(box.querySelector('[data-action="run"]'))
-}
+  await settle()
 
-test('Run opens the row of its command, each time the app draws it', { skip: SKIP }, async () => {
-  const ready = await setup()
-  const restore = watchablePage()
+  const said = [...box.querySelectorAll('[data-onsite-turns] span')]
 
-  try {
-    const earlier = addRow()
-
-    await pressRun(ready)
-
-    addSaid(`${RUN_WORDS} Run it exactly as written.`)
-
-    const live = addRow()
-    const second = addRow()
-
-    await ready.settle()
-
-    assert.equal(live.presses, 1)
-    assert.equal(earlier.presses, 0, 'a row from before the message')
-    assert.equal(second.presses, 0, 'only the first call is the command')
-
-    // A person closes it. That drawing is not pressed a second time.
-    live.setAttribute('aria-expanded', 'false')
-    document.body.appendChild(document.createElement('p'))
-    await ready.settle()
-
-    assert.equal(live.presses, 1)
-
-    // The reply ends and the app draws the row again, closed.
-    live.parentElement.remove()
-    second.parentElement.remove()
-
-    const redrawn = addRow()
-
-    await ready.settle()
-
-    assert.equal(redrawn.presses, 1)
-  } finally {
-    restore()
-  }
-})
-
-test('Run opens the folded reply, then the row under it', { skip: SKIP }, async () => {
-  const ready = await setup()
-  const restore = watchablePage()
-
-  try {
-    const earlier = addFold()
-
-    await pressRun(ready)
-
-    addSaid(`${RUN_WORDS} Run it exactly as written.`)
-
-    // The reply is done: the app shows one closed line and no row.
-    const fold = addFold()
-
-    await ready.settle()
-
-    assert.equal(fold.presses, 1)
-    assert.equal(earlier.presses, 0, 'a fold from before the message')
-
-    // Opened, the app draws the row under it, closed.
-    const row = addRow()
-
-    await ready.settle()
-
-    assert.equal(row.presses, 1)
-
-    // A person closes the fold. It is not pressed a second time.
-    fold.setAttribute('aria-expanded', 'false')
-    document.body.appendChild(document.createElement('p'))
-    await ready.settle()
-
-    assert.equal(fold.presses, 1)
-  } finally {
-    restore()
-  }
-})
-
-test('a row under a later message is not opened', { skip: SKIP }, async () => {
-  const ready = await setup()
-  const restore = watchablePage()
-
-  try {
-    await pressRun(ready)
-
-    addSaid(`${RUN_WORDS} Run it exactly as written.`)
-    addSaid('Never mind. List the files.')
-
-    const later = addRow()
-
-    await ready.settle()
-
-    assert.equal(later.presses, 0)
-  } finally {
-    restore()
-  }
-})
-
-test('Run sends nothing when the host knows no such command', { skip: SKIP }, async () => {
-  const { backend, calls, click, made, mount, settle } = await setup()
-
-  backend.proposals = [PROPOSAL]
-  backend.routes['/run/request'] = () => ({
-    ok: false,
-    error: 'There is no proposed command #1 in this session.'
-  })
-  await settle(made.intervals[0])
-
-  const box = await mount(made.contributions.pane.render())
-  const run = box.querySelector('[data-action="run"]')
-
-  await click(run)
-
-  assert.deepEqual(calls.submit, [])
-  assert.equal(run.textContent, 'Run')
-  assert.match(calls.notify[0].message, /no proposed command #1/)
-})
-
-test('a chat box that takes nothing is not recorded as sent', { skip: SKIP }, async () => {
-  const { backend, click, made, mount, settle } = await setup()
-
-  backend.proposals = [PROPOSAL]
-  backend.routes['/run/request'] = () => ({ ok: true, number: 1, text: RUN_WORDS })
-  backend.routes['/run/sent'] = () => ({ ok: true, number: 1 })
-  await settle(made.intervals[0])
-
-  globalThis.__ONSITE_TEST_HOST__.composer.submit = () => false
-
-  const box = await mount(made.contributions.pane.render())
-
-  await click(box.querySelector('[data-action="run"]'))
-
-  assert.equal(made.requests.some(([route]) => route === '/run/sent'), false)
-})
-
-test('on an older host the pane lists proposed commands and Run sends /run N', { skip: SKIP }, async () => {
-  const { backend, calls, click, made, mount, settle } = await setup()
-
-  backend.proposals = [PROPOSAL, { ...PROPOSAL, number: 2, status: 'sent' }]
-  await settle(made.intervals[0])
-
-  const box = await mount(made.contributions.pane.render())
-  const blocks = box.querySelectorAll('[data-proposal]')
-
-  assert.equal(blocks.length, 1, 'only pending commands are listed')
-  assert.match(blocks[0].textContent, /echo hi > note\.txt/)
-  assert.match(blocks[0].textContent, /Leaves a note\./)
-  assert.match(box.textContent, /laptop \(dev@laptop\.example\)/)
-
-  const run = blocks[0].querySelector('[data-action="run"]')
-
-  await click(run)
-
-  assert.deepEqual(calls.submit, [['stored-1', '/run 1']])
-  assert.equal(run.textContent, 'Sent')
-  assert.equal(run.disabled, true)
-})
-
-test('Copy puts the exact command on the clipboard', { skip: SKIP }, async () => {
-  const { backend, click, made, mount, settle } = await setup()
-
-  backend.proposals = [PROPOSAL]
-  await settle(made.intervals[0])
-
-  const box = await mount(made.contributions.pane.render())
-
-  const copy = box.querySelector('[data-action="copy"]')
-
-  await click(copy)
-
-  assert.deepEqual(made.copied, ['echo hi > note.txt'])
-  assert.equal(copy.textContent, 'Copied')
-
-  // The label resets on a timer. Waiting it out keeps the reset
-  // inside the test instead of firing after it.
-  await settle(() => new Promise(resolve => setTimeout(resolve, COPIED_RESET_MS)))
-
-  assert.equal(copy.textContent, 'Copy')
-})
-
-test('the run card runs in the chat it was drawn in', { skip: SKIP }, async () => {
-  const { backend, calls, click, made, mount, settle } = await setup()
-
-  backend.proposals = [PROPOSAL]
-  await settle(made.intervals[0])
-
-  const render = made.contributions['run-card'].data.render
-  const box = await mount(render({ attrs: { n: '1' }, sessionId: 'chat-7', streaming: false }))
-
-  assert.match(box.textContent, /Proposed command #1/)
-  assert.match(box.textContent, /echo hi > note\.txt/)
-
-  await click(box.querySelector('[data-action="run"]'))
-
-  assert.deepEqual(calls.submit, [['chat-7', '/run 1']])
-})
-
-test('a run card whose command was sent stays sent after a reload', { skip: SKIP }, async () => {
-  const { backend, calls, click, made, mount, settle } = await setup()
-
-  backend.proposals = [{ ...PROPOSAL, status: 'sent' }]
-  await settle(made.intervals[0])
-
-  const render = made.contributions['run-card'].data.render
-  const box = await mount(render({ attrs: { n: '1' }, sessionId: 'chat-7', streaming: false }))
-  const button = box.querySelector('[data-action="run"]')
-
-  assert.equal(button.textContent, 'Sent')
-  assert.equal(button.disabled, true)
-
-  await click(button)
-
-  assert.deepEqual(calls.submit, [])
-})
-
-test('the run card works on an app that sends no session id', { skip: SKIP }, async () => {
-  const { calls, click, made, mount } = await setup()
-  const render = made.contributions['run-card'].data.render
-  const box = await mount(render({ attrs: { n: '3' }, streaming: false }))
-
-  await click(box.querySelector('[data-action="run"]'))
-
-  assert.deepEqual(calls.submit, [[null, '/run 3']])
-})
-
-test('the run card ignores attributes that are not a plain number', { skip: SKIP }, async () => {
-  const { made, mount } = await setup()
-  const render = made.contributions['run-card'].data.render
-
-  for (const n of ['1; rm -rf /', '-1', '', 'one', '1234567']) {
-    const box = await mount(render({ attrs: { n }, sessionId: null, streaming: false }))
-
-    assert.equal(box.querySelector('[data-proposal]'), null, `n=${n}`)
-  }
-})
-
-test('a failed send tells the user what to type instead', { skip: SKIP }, async () => {
-  const { calls, click, made, mount } = await setup()
-  const render = made.contributions['run-card'].data.render
-  const box = await mount(render({ attrs: { n: '4' }, sessionId: 'gone', streaming: false }))
-
-  globalThis.__ONSITE_TEST_HOST__.composer.submit = () => false
-
-  const run = box.querySelector('[data-action="run"]')
-
-  await click(run)
-
-  assert.equal(run.textContent, 'Run')
-  assert.match(calls.notify[0].message, /Type \/run 4/)
+  assert.deepEqual(
+    said.map(item => item.textContent),
+    ['waiting for you', 'failed (2)', 'done']
+  )
 })
 
 /* ------------------------------------------------------------------ */
@@ -1445,7 +1289,7 @@ test('New session opens the machine where a login lands, on its mount', { skip: 
 })
 
 // The app labels its own sessions this way. Without the label Hermes
-// files the session as a terminal one and the host sends no run card.
+// files the session as a terminal one and the agent can hand over no card.
 test('a session the pane starts carries the app\'s own label', { skip: SKIP }, async () => {
   const { box, calls, click } = await openPaneMachines()
 
@@ -1607,7 +1451,7 @@ test('the poll writes at the level the inspector hides', { skip: SKIP }, async (
 
   assert.deepEqual(loud, [])
   assert.ok(quiet.includes('host /status: asking'))
-  assert.ok(quiet.includes('host /proposals: answered in N ms'))
+  assert.ok(quiet.includes('host /status: answered in N ms'))
 })
 
 test('the console says when a session moves, not on every poll', { skip: SKIP }, async () => {
@@ -2664,7 +2508,7 @@ test('an app with no settings pages still loads the plugin', { skip: SKIP }, asy
 
   const { host } = createHost()
   const plugin = await loadPlugin(require, host)
-  const { ctx, made } = createContext({ status: UP, proposals: [], fail: '', routes: {} })
+  const { ctx, made } = createContext({ status: UP, fail: '', routes: {} })
 
   delete ctx.registerSettingsPage
   plugin.register(ctx)

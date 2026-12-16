@@ -206,7 +206,7 @@ def test_the_hook_puts_a_mount_back_for_tools_that_use_the_folder(
     hook(tool_name="terminal", task_id="t")
     hook(tool_name="write_file", task_id="t")
     hook(tool_name="mcp__laptop_files__read", task_id="t")
-    hook(tool_name="propose_command", task_id="t")
+    hook(tool_name="your_turn", task_id="t")
 
     assert len(healed) == 2
 

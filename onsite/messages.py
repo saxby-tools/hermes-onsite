@@ -16,7 +16,6 @@ from .config import SCREEN_DRIVER
 from .config import SCREEN_SHARING
 from .config import TargetSpec
 from .moves import Move
-from .proposals import Proposal
 from .rfb import SECURITY_PASSWORD
 from .routing import REASON_DEFAULT
 from .routing import REASON_MOUNT
@@ -25,10 +24,10 @@ from .routing import REASON_PATH_MAP
 from .routing import REASON_PINNED
 from .routing import REASON_PREFIX
 from .routing import Route
+from .turns import Turn
 
 
 PROMPT_SECTION_ID = "onsite"
-DIRECTIVE_NAME = "onsite-run"
 
 # The tag on every code fence the plugin writes or asks for.
 #
@@ -47,40 +46,49 @@ FENCE_TAG = "bash"
 FENCE_MARK = "`"
 FENCE_SHORTEST = 3
 
-# What a reply leaves out after a run. The tool call already carries
-# both, and a reply that printed them said everything twice.
-RUN_REPORT_BRIEF = (
-    "Give the exit code only when it is not 0, and leave out the "
-    "working folder."
+# What the agent is told when a command was handed to the user.
+TURN_SKIPPED = (
+    "The user skipped this, or it was cut off. Do not count on it "
+    "having run, and do not run it yourself. Ask what they want next."
 )
+TURN_STOPPED = (
+    "The user stopped this before it was done, so some of it may have "
+    "run. Do not run it yourself. Ask what they want next."
+)
+TURN_STILL_OPEN = (
+    "The user has not finished this yet. The card stays on their "
+    "screen. Say so in one sentence and stop. A message in this chat "
+    "says how it went once they are done. Do not guess."
+)
+TURN_NOT_SHOWN = "The user chose not to show what it printed."
 
-# What `/run` and the Run button ask for after the command. The app
-# shows a command's output on the tool call, so there the reply does
-# not print it a second time. A terminal and a chat app show less of
-# it, so there the reply carries it.
-#
-# The app hides an output of one line. It checks the output against
-# a one-line summary of it, finds them the same, and then draws
-# neither. So there the reply carries that line. Two lines or more
-# show, whether the command failed or not. Seen in Hermes Desktop
-# 0.23.2 with `date`, and with `ls` on a folder that does not exist.
-#
-# Hermes Desktop 1.0 shows the one line. The words stay as they are:
-# a 0.23 app can be joined to a newer server, and a line said twice
-# costs less than a line never shown.
-RUN_REPORT_SHOWN = (
-    "Say in one short line whether it worked. "
-    f"{RUN_REPORT_BRIEF} The app shows what the command printed on "
-    "the tool call, but only when that is two lines or more. So if "
-    "it printed two lines or more, do not repeat them: quote only "
-    "the lines that need pointing out, such as the error when it "
-    "failed. If it printed one line, quote that line, because the "
-    "app hides it and your reply is the only place to read it. "
-    f"Quotes go in a code fence tagged `{FENCE_TAG}`."
+# What the agent is told when no card can be shown. Each ends in what
+# to do instead, so the user is never left with nothing.
+GIVE_IT_IN_TEXT = (
+    "Give the user the command in a code block, say which machine to "
+    "run it on, and ask them to tell you how it went. Never ask for "
+    "the secret itself."
 )
-RUN_REPORT_UNSEEN = (
-    "Then report what it printed, once, in a code fence tagged "
-    f"`{FENCE_TAG}`. {RUN_REPORT_BRIEF}"
+NO_CARD_HERE = (
+    "Only the Hermes desktop app can show this as a card, and this "
+    f"chat is somewhere else. {GIVE_IT_IN_TEXT}"
+)
+NO_CARD_APP = (
+    "The user's Hermes app does not have onsite's desktop half, or it "
+    f"is out of date, so no card was shown. {GIVE_IT_IN_TEXT}"
+)
+NO_CARD_OFF = (
+    f"onsite is off for this profile, so no card was shown. "
+    f"{GIVE_IT_IN_TEXT}"
+)
+NO_CARD_SUBAGENT = (
+    "You are a subagent, and the user does not see your chat. Put the "
+    "exact command and the reason in your final report, so the agent "
+    "that started you can hand it over."
+)
+UNSEEN_LETTERS = (
+    "The command holds characters a person cannot see, so it was not "
+    "shown. Write it again in plain text."
 )
 
 REASON_TEXT = {
@@ -156,13 +164,6 @@ TURN_ON_NEEDS_MACHINES = (
 )
 
 GIVE_A_NAME = "Give the machine a name."
-
-INJECTION_HINT = (
-    "This client does not let a plugin hand the agent a message. To "
-    "allow it, run `hermes config set "
-    "plugins.entries.onsite.allow_gateway_injection true` on the "
-    "host. Until then, ask the agent to run it:"
-)
 
 
 def describe_state(status: dict[str, Any]) -> str:
@@ -271,123 +272,29 @@ def fenced(text: str) -> list[str]:
     ]
 
 
-def format_block(proposal: Proposal) -> str:
-    """The numbered block a person reads before running a command."""
+def format_turn_report(turn: Turn) -> str:
+    """The message the app sends for the user when the agent had
+    already stopped waiting."""
 
-    lines = [
-        f"Proposed command #{proposal.number}",
-        "",
-        *fenced(proposal.command),
-        "",
-    ]
-
-    if proposal.why:
-        lines.append(f"Why: {proposal.why}")
-
-    lines.append(f"Run it with /run {proposal.number}")
-
-    return "\n".join(lines)
-
-
-def format_card(proposal: Proposal) -> str:
-    """What the desktop app draws as a card, and a way past it.
-
-    The card shows the command, the reason and the Run and Copy
-    buttons, so none of that is written out a second time. The line
-    under it still works in an app that has no card to draw.
-    """
-
-    return "\n".join([
-        f'::{DIRECTIVE_NAME}{{n="{proposal.number}"}}',
-        "",
-        f"Or type `/run {proposal.number}`.",
-    ])
-
-
-def format_proposal_result(proposal: Proposal, with_card: bool) -> str:
-    """What `propose_command` returns to the model."""
-
-    saved = f"Proposed command #{proposal.number} is saved. It has NOT run."
-
-    # Only the desktop app draws the directive as a card. Anywhere
-    # else it would show as stray text.
-    if not with_card:
-        return "\n".join([
-            saved,
-            "Show the user the block below as it is, then stop and wait.",
-            "",
-            format_block(proposal),
-        ])
-
-    return "\n".join([
-        saved,
-        "Put the lines below in your reply as they are, the first one "
-        "alone on its own line, then stop and wait. The app draws that "
-        "line as a card with the command and Run and Copy buttons, so "
-        "do not write the command out again.",
-        "",
-        format_card(proposal),
-    ])
-
-
-def format_run_request(proposal: Proposal, output_shown: bool) -> str:
-    """The words that ask the agent to run a proposed command.
-
-    `/run N` hands them to the agent. The desktop app's Run button
-    sends the same words as the person's own message. The command
-    goes through the terminal tool like any other, so Hermes'
-    approval prompt still applies to it.
-
-    `output_shown` says the person sees the output without being
-    told, which is so in the desktop app.
-    """
-
-    report = RUN_REPORT_UNSEEN
-
-    if output_shown:
-        report = RUN_REPORT_SHOWN
-
-    return "\n".join([
-        f"Run proposed command #{proposal.number} now with the terminal "
-        f"tool. Run it exactly as written and change nothing. {report}",
-        "",
-        *fenced(proposal.command),
-    ])
-
-
-def format_run_sent(proposal: Proposal) -> str:
-    return (
-        f"Asked the agent to run #{proposal.number} through the terminal "
-        "tool. Hermes' approval prompt still applies."
+    how = (
+        "I finished the command you handed me. It ended with exit "
+        f"code {turn.code}."
     )
 
-
-def format_run_blocked(proposal: Proposal) -> str:
-    return "\n".join([
-        INJECTION_HINT,
-        "",
-        f"    run this: {proposal.command}",
-    ])
-
-
-def format_no_proposal(number: int, pending: list[Proposal]) -> str:
-    if not pending:
-        return (
-            f"There is no proposed command #{number}. Nothing has been "
-            "proposed in this session yet."
+    if turn.stopped:
+        how = (
+            "I stopped the command you handed me before it was done. "
+            "Some of it may have run."
         )
 
-    known = ", ".join(f"#{item.number}" for item in pending)
+    lines = [
+        how,
+        "",
+        *fenced(turn.command),
+    ]
 
-    return f"There is no proposed command #{number}. Known: {known}."
-
-
-def format_run_usage(pending: list[Proposal]) -> str:
-    if not pending:
-        return "Usage: /run <number>. Nothing has been proposed yet."
-
-    lines = ["Usage: /run <number>. Proposed so far:"]
-    lines += [f"  #{item.number}  {item.command}" for item in pending]
+    if turn.output:
+        lines += ["", "It printed:", "", *fenced(turn.output)]
 
     return "\n".join(lines)
 
@@ -479,9 +386,11 @@ def format_prompt_section(route: Route, config: OnsiteConfig) -> str:
         "and do not work around it. The user can move the session "
         "with `/onsite <target>`.",
         "",
-        "When a command should be the user's call, use "
-        "`propose_command` instead of running it. The user runs it "
-        "with `/run <number>`.",
+        "When a command will stop and ask for something only the user "
+        "can type, such as a login, a token or a passphrase, use "
+        "`your_turn`. A command you run as administrator needs no "
+        "card: run it, and Hermes asks the user for the administrator "
+        "password itself.",
     ])
 
 

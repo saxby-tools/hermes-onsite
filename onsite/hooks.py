@@ -1,6 +1,6 @@
 """Hooks into the tool loop.
 
-Three jobs, and none reroutes a tool call.
+Four jobs, and none reroutes a tool call.
 
 The first makes sure the file tools resolve paths against the same
 folder, on the same machine, as the terminal tool. The reasons are in
@@ -13,6 +13,9 @@ act on a second machine by itself. See `mcptools`.
 
 The third tells an agent, once, that `/onsite` moved its session.
 Hermes adds the note to the user's next message. See `moves`.
+
+The fourth notes which chats are subagents. Nobody has one of those
+on screen, so a card in it would wait for nothing. See `tools`.
 
 A call that Hermes 1.0 sends to "your computer" is left alone. That
 is Hermes' own route to the machine its desktop app runs on, and the
@@ -37,6 +40,7 @@ logger = logging.getLogger(__name__)
 
 HOOK_NAME = "pre_tool_call"
 TURN_HOOK_NAME = "pre_llm_call"
+SUBAGENT_HOOK_NAME = "subagent_start"
 ACTION_BLOCK = "block"
 FILE_TOOLS = frozenset({
     "read_file",
@@ -228,6 +232,15 @@ def build_turn_hook(runtime: Runtime):
     return before_turn
 
 
+def build_subagent_hook(runtime: Runtime):
+    def subagent_starts(child_session_id: str = "", **kwargs) -> None:
+        if child_session_id:
+            runtime.subagents.add(child_session_id)
+
+    return subagent_starts
+
+
 def register(ctx, runtime: Runtime) -> None:
     ctx.register_hook(HOOK_NAME, build_hook(runtime))
     ctx.register_hook(TURN_HOOK_NAME, build_turn_hook(runtime))
+    ctx.register_hook(SUBAGENT_HOOK_NAME, build_subagent_hook(runtime))
