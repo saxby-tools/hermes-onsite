@@ -37,7 +37,8 @@ description: >-
   Hermes Desktop a chip names the computer in use, a pane starts a
   session on it or opens one of its folders as a project, the app's
   own file tree shows its
-  real files, proposed commands get a Run button, and a settings page
+  real files, a command that stops to ask for a login or a token
+  opens a card where you type it, and a settings page
   adds and tests computers. MCP servers
   can run on the computer too, and Hermes can see and drive its
   screen, through Hermes' own driver or the screen sharing the
@@ -66,13 +67,15 @@ description: >-
   builds, holding the shell's exported variables, functions and
   aliases; the plugin removes it when that environment is closed.
   Writes a few small state files under plugin-data/onsite. The
-  mounts are in ~/.local/share/onsite/mount. /run puts a message into the chat, which needs
-  allow_gateway_injection; the desktop Run button sends the same
-  words as the user's own message and needs no permission. Serves 12
+  mounts are in ~/.local/share/onsite/mount. A command the agent
+  hands to the user runs in a terminal the server opens, only after
+  the user presses Start; what the user types there passes through
+  the server to the command and is not saved or logged. Serves 16
   routes to the desktop app
   under /api/plugins/onsite. Two write the plugin's own settings, one
   sets terminal.backend, one makes a key pair on the server, and two
-  mount a target's disk, one of which lists a folder's folders. Adds a section to the system prompt that
+  mount a target's disk, one of which lists a folder's folders, and
+  seven serve that card. Adds a section to the system prompt that
   names the session's computer. After /onsite moves a session, adds
   one note to the user's next message to tell the agent. No
   telemetry, no other network calls, no self-update, nothing
@@ -87,7 +90,6 @@ screenshots:
   - https://raw.githubusercontent.com/saxby-tools/hermes-onsite/<the same commit>/docs/screenshots/01-session.png
   - https://raw.githubusercontent.com/saxby-tools/hermes-onsite/<the same commit>/docs/screenshots/02-files.png
   - https://raw.githubusercontent.com/saxby-tools/hermes-onsite/<the same commit>/docs/screenshots/03-approval.png
-  - https://raw.githubusercontent.com/saxby-tools/hermes-onsite/<the same commit>/docs/screenshots/04-run-card.png
   - https://raw.githubusercontent.com/saxby-tools/hermes-onsite/<the same commit>/docs/screenshots/05-machines.png
   - https://raw.githubusercontent.com/saxby-tools/hermes-onsite/<the same commit>/docs/screenshots/06-away.png
 readme: true
@@ -95,7 +97,7 @@ platforms: [linux, macos]
 known_issues:
   - "Linux and macOS servers only. Hermes runs on Windows, but this plugin has never been run on a Windows server and refuses to load on one."
   - "The server has to be able to log in to the user's computer over SSH: on the same network or over a VPN. A computer behind a home router with no VPN is not reachable."
-  - "Imports private Hermes modules to reuse Hermes' own SSH, local and screen-driver code: 14 in compat.py and 4 in screenbackend.py. hermes plugins validate lists them as warnings. requires_hermes has an upper bound for that reason, so the plugin stops loading at Hermes 1.1 until it has been run against it. It has been run on 0.23.2 and 1.0.4."
+  - "Imports private Hermes modules to reuse Hermes' own SSH, local and screen-driver code: 20 in compat.py and 4 in screenbackend.py. hermes plugins validate lists them as warnings. requires_hermes has an upper bound for that reason, so the plugin stops loading at Hermes 1.1 until it has been run against it. It has been run on 0.23.2 and 1.0.4."
   - "Needs plugins.isolation in_process (the default): Hermes cannot hand a terminal environment across the plugin-host boundary."
   - "Hermes only runs a session in a folder that exists on the host, so the plugin mounts each target's disk there. A macOS server needs nothing for it. A Linux server needs the sshfs program, and the error names the install line when it is missing. The Linux mount has run in a container only, never on a real Linux server."
   - "Hermes' own Docker image is not ready for the mount as shipped. It lacks sshfs and the FUSE device, has no place for a mount outside the Hermes home, only lets the desktop app read /opt/data, and only lets file tools write there. The README lists the five things to set up, under Hermes in Docker. Tried on a test rig only."
@@ -107,10 +109,11 @@ known_issues:
   - "A real sleeping laptop, macOS as a target and the mobile apps have not been tested. See the repository's issues."
 capabilities:
   provides_tools:
-    - propose_command
+    - your_turn
   provides_hooks:
     - pre_tool_call
     - pre_llm_call
+    - subagent_start
   provides_middleware: []
   requires_env: []
 ```
@@ -125,9 +128,10 @@ capabilities:
       the top of the clone. It passed on Nov. 24 on a copy installed
       from GitHub, with the one warning about private imports. It
       passed again on Dec. 14 on Hermes 1.0.4, on a copy installed
-      from GitHub at `19cd140`, without `--install-deps`. Hermes 1.0
-      gives two warnings: the private imports, and the desktop
-      part's use of the app's markup and of `window.hermesDesktop`.
+      from GitHub at `19cd140`, without `--install-deps`, and on
+      Dec. 15 on a copy of the files. Hermes 1.0 gives two
+      warnings: the private imports, and the desktop part's use of
+      `window.hermesDesktop`.
       Its scanner calls the plugin safe.
 - [x] The plugin has been run on the current Hermes release and
       `requires_hermes` covers it, in `plugin.yaml` and here. Done
@@ -140,14 +144,14 @@ capabilities:
       because the catalog's cards and listing page set the title
       themselves. It is in the entry as `image`. Pin it to the same
       commit as `sha`.
-- [ ] Six screenshots are in `docs/screenshots/`, for `screenshots`
+- [ ] Five screenshots are in `docs/screenshots/`, for `screenshots`
       and for the pull request: a session, the file tree, an
-      approval, a run card, the settings page and a laptop that is
-      away. They were taken in the real app, version 0.23.2, on a
-      test rig: Hermes' own Docker image, a container that stands in
+      approval, the settings page and a laptop that is away. A sixth,
+      of the card, is still to be taken. They were taken in the real
+      app, version 0.23.2, on a test rig: Hermes' own Docker image, a container that stands in
       for the laptop, and a scripted model in place of a real one.
       Say so in the pull request. Hermes Desktop 1.0 has a new
-      look, so these six no longer show the app a reader has. They
+      look, so these five no longer show the app a reader has. They
       are to be taken again in the 1.0 app, light and dark. Pin
       each to the same commit as `sha`. The guide's pictures are
       drawings and must not be listed
