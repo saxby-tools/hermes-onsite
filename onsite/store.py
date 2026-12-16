@@ -6,7 +6,7 @@ kept in memory would differ between them, so the little state there
 is lives in files.
 
 Only state goes here: which target a session is pinned to, and which
-commands were proposed. Status, such as whether a target is up, is
+commands were handed to the user. Status, such as whether a target is up, is
 never stored. It always comes from a live probe.
 
 This module imports nothing from Hermes.
@@ -14,6 +14,8 @@ This module imports nothing from Hermes.
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import json
 import os
 import tempfile
@@ -26,20 +28,43 @@ from typing import Callable
 
 FILE_MODE = 0o600
 DIR_MODE = 0o700
+LOCK_SUFFIX = ".lock"
 
 
 class JsonStore:
-    """Read-modify-write of one JSON object, safe within a process.
+    """Read-modify-write of one JSON object, safe between processes.
 
-    Two processes that write at the same instant can lose one write.
-    That is accepted: the writes are rare and user-driven, and a file
-    lock would add a failure mode for no real gain.
+    An agent waits on what the app's routes write here, and the two
+    can be different processes. A lost write would leave it waiting,
+    so a change holds a lock file beside the store. The lock is held
+    for one read and one write, and it goes with a process that dies.
     """
 
     def __init__(self, path: Path | None):
         self._path = path
         self._lock = threading.Lock()
         self._memory: dict[str, Any] = {}
+
+    @contextlib.contextmanager
+    def _held(self):
+        if self._path is None:
+            yield
+            return
+
+        self._path.parent.mkdir(parents=True, exist_ok=True, mode=DIR_MODE)
+
+        handle = os.open(
+            f"{self._path}{LOCK_SUFFIX}",
+            os.O_RDWR | os.O_CREAT,
+            FILE_MODE,
+        )
+
+        # Closing the file lets the lock go.
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+            yield
+        finally:
+            os.close(handle)
 
     def _load(self) -> dict[str, Any]:
         if self._path is None:
@@ -59,8 +84,6 @@ class JsonStore:
         if self._path is None:
             self._memory = dict(data)
             return
-
-        self._path.parent.mkdir(parents=True, exist_ok=True, mode=DIR_MODE)
 
         # Write beside the target and rename, so a reader never sees
         # half a file.
@@ -88,7 +111,7 @@ class JsonStore:
     def update(self, change: Callable[[dict[str, Any]], Any]) -> Any:
         """Apply `change` to the stored object and save the result."""
 
-        with self._lock:
+        with self._lock, self._held():
             data = self._load()
             outcome = change(data)
             self._save(data)

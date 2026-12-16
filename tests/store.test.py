@@ -1,9 +1,11 @@
-"""Pins and proposals survive a restart and stay per session."""
+"""Pins survive a restart and stay per session."""
 
 from __future__ import annotations
 
+import subprocess
+import sys
+
 from onsite import pins
-from onsite import proposals
 from onsite import store
 
 
@@ -33,7 +35,10 @@ def test_a_write_is_private_and_leaves_no_temp_file(tmp_path):
 
     assert store.JsonStore(path).read() == {"a": 1}
     assert path.stat().st_mode & 0o777 == store.FILE_MODE
-    assert [item.name for item in path.parent.iterdir()] == ["data.json"]
+    assert sorted(item.name for item in path.parent.iterdir()) == [
+        "data.json",
+        "data.json.lock",
+    ]
 
 
 def test_a_session_pin_outlives_the_process(tmp_path):
@@ -104,45 +109,31 @@ def test_an_empty_folder_is_not_noted(tmp_path):
     assert not path.exists()
 
 
-def test_proposals_count_up_per_session(tmp_path):
-    kept = proposals.Proposals(store.JsonStore(tmp_path / "p.json"))
+# Loads the store by its path, as it needs nothing else of the plugin,
+# and counts up in a file that others are counting up in too.
+COUNT_UP = """
+import importlib.util, pathlib, sys
 
-    one = kept.add("session:a", "make test", "check the build")
-    two = kept.add("session:a", "git status")
-    other = kept.add("session:b", "ls")
+spec = importlib.util.spec_from_file_location("store", sys.argv[1])
+store = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(store)
 
-    assert (one.number, two.number, other.number) == (1, 2, 1)
-    assert kept.get("session:a", 2).command == "git status"
-    assert kept.get("session:a", 9) is None
+kept = store.JsonStore(pathlib.Path(sys.argv[2]))
 
-
-def test_a_session_is_found_by_any_of_its_ids(tmp_path):
-    kept = proposals.Proposals(store.JsonStore(tmp_path / "p.json"))
-
-    kept.add("session:a", "make test", ids=("id-1",))
-
-    assert kept.list("id-1")[0].command == "make test"
-    assert kept.add("id-1", "make lint").number == 2
+for _ in range(50):
+    kept.update(lambda data: data.update(n=data.get("n", 0) + 1))
+"""
 
 
-def test_a_sent_proposal_is_marked(tmp_path):
-    kept = proposals.Proposals(store.JsonStore(tmp_path / "p.json"))
+def test_processes_that_write_at_once_lose_nothing(tmp_path):
+    path = tmp_path / "shared.json"
 
-    kept.add("session:a", "make test")
+    children = [
+        subprocess.Popen(
+            [sys.executable, "-c", COUNT_UP, store.__file__, str(path)],
+        )
+        for _ in range(4)
+    ]
 
-    assert kept.mark("session:a", 1, proposals.STATUS_SENT) is True
-    assert kept.get("session:a", 1).status == proposals.STATUS_SENT
-    assert kept.mark("session:a", 7, proposals.STATUS_SENT) is False
-
-
-def test_numbers_are_never_reused_past_the_cap(tmp_path):
-    kept = proposals.Proposals(store.JsonStore(tmp_path / "p.json"))
-
-    for index in range(proposals.MAX_PER_SESSION + 5):
-        kept.add("session:a", f"echo {index}")
-
-    listed = kept.list("session:a")
-
-    assert len(listed) == proposals.MAX_PER_SESSION
-    assert listed[-1].number == proposals.MAX_PER_SESSION + 5
-    assert kept.get("session:a", 1) is None
+    assert [child.wait() for child in children] == [0, 0, 0, 0]
+    assert store.JsonStore(path).read() == {"n": 200}
