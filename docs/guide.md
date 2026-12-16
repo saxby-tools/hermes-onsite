@@ -85,8 +85,8 @@ that is a list of two machines, each with a green dot. The first is
 "New session" and "Open project". The second is "server (Hermes
 server)", marked "default", with no buttons. Then a hint, "Move this
 session with /onsite <target>."
-Last, "Proposed commands", which says "Nothing is waiting. Commands
-the agent proposes show up here."
+Last, "Your turns", which says "A command that needs you to type
+something shows up above the message box, and is listed here."
 
 <!-- /onsite:screen -->
 
@@ -208,33 +208,40 @@ anything you can do. Read the command before you say yes.
 
 <!-- /onsite:notice -->
 
-## Run a command Hermes suggests
+## When a command needs you
 
-Sometimes Hermes suggests a command and does not run it. The
-suggestion shows up as a card in the chat, with a number.
+Some commands stop and ask for something only you have, such as a
+login or a token. Hermes cannot answer for you, so it hands you the
+command. A card opens above the message box.
 
-<!-- onsite:screen {"shows": "run-card"} -->
+<!-- onsite:screen {"shows": "your-turn"} -->
 
-A chat. Hermes says a command starts the site on your laptop and to
-run it when you are ready. Below is a card titled "Proposed command
-#1" with two buttons, Run and Copy, the command "npm run dev", and a
-line saying what it is for. A second copy of the card shows it after
-a click on Run: the Run button now reads "Sent".
+A chat. Hermes says the login needs your token. Above the message box
+is a card that says "Asks for your registry token." with two buttons,
+Skip and Start, the command "sh scripts/login.sh", and a line that
+says where it runs. A second copy of the card shows it after a click
+on Start: the command asks "Registry token:" and a box holds a hidden
+answer. A third copy shows it at the end: the command says you are
+logged in, and there is a tick box, "Show the agent what it printed",
+and a button, Continue.
 
 <!-- /onsite:screen -->
 
-- **Run** asks Hermes to run it. Your click sends the request as a
-  message from you, and the button changes to "Sent". If the command
-  is risky, Hermes still asks you first. Run needs nothing set up.
-- **Copy** puts the command on your clipboard. The button reads
-  "Copied" for a moment.
+1. Read the command, then click **Start**. Nothing runs before that.
+2. Type your answer in the box and press Return. It is hidden when
+   the command asks for a secret.
+3. Click **Continue**. Hermes hears whether the command worked, and
+   carries on. It does not see what the command printed unless you
+   tick **Show the agent what it printed**.
 
-The same cards are in the pane, under "Proposed commands". You can
-also type the number yourself:
+**Skip** tells Hermes you would rather not. **Stop** ends a command
+that is running.
 
-```text
-/run 1
-```
+What you type goes through your server to your computer. onsite does
+not save it, and Hermes' agent is not shown it.
+
+Take your time. Hermes waits about six minutes. After that the card
+stays, and Continue sends Hermes a message to say you are done.
 
 ## Add or change a computer
 
@@ -382,10 +389,9 @@ is greyed out. Tick "Make it the default" on another computer first.
 | A line under a machine in the pane that says it "cannot be mounted" or "could not be mounted", with a reason | The server could not show that computer's files. | Read the reason. If it names a line to run, such as one that installs `sshfs`, the person who runs your server runs it there. If it says the place is "inside the Hermes home", that person names a `mount` folder for the computer, as [A target's files on the host](../README.md#a-targets-files-on-the-host) says. Then open the pane again. |
 | A line under a machine that says it "is not answering. It may be asleep." | The computer did not answer. | Wake it and click New session again. |
 | An empty file tree, or the app says the chat's folder is gone | The computer is asleep or off the network, or the server restarted. | Wake the computer. The files come back by themselves within a few seconds. Rest the pointer on the chip: a line that starts "Files:" says why if they do not. |
-| After `/run 1`: "This client does not let a plugin hand the agent a message." | A typed `/run` needs a setting on the server that the Run button does not. | Click Run on the card. Or ask Hermes in your own words to run the command. To make `/run` work, see step 3 of [Set up](../README.md#set-up). |
-| A greyed-out Run button and "Run is off for this profile." | The onsite on the server is older than the one in your app. | Ask the person who runs your server to update it: `hermes plugins update onsite`. Until then, use Copy, or ask Hermes in your own words. |
+| On a card: "is not answering. It may be asleep." | The computer the command runs on is asleep or off the network. | Wake it and click Start again. The card waits. |
+| On a card: "This was cut off when Hermes restarted." | The server restarted while the command was running. | Click Skip, then ask Hermes again. |
 | Under Open project: "could not be read", with a reason | Your account on that computer may not open the folder. | Go Up and pick another folder. |
-| "Could not reach the chat box. Type /run 3." | The Run button could not type for you. | Type `/run 3` in the chat yourself. |
 | No Onsite entry in Settings | Your version of the app cannot show a plugin's settings page. | Use the commands in the [README](../README.md#set-up). |
 
 ## What to type
@@ -397,7 +403,6 @@ You never have to type a command. These are here if you like to.
 | `/onsite` | Shows where this chat runs, and why. |
 | `/onsite laptop` | Moves this chat to the computer named laptop. |
 | `/onsite auto` | Lets the folder pick the computer again. |
-| `/run 2` | Asks Hermes to run proposed command 2. |
 
 ## What is not proven yet
 
@@ -406,10 +411,10 @@ checked in the real app yet.
 
 <!-- onsite:notice {"kind": "untested"} -->
 
-The cards with Run and Copy, the New session and Open project
-buttons and the Machines page have been used inside the real Hermes
-Desktop app, on a test rig with a scripted model in place of a real
-one. So have the chip, the pane and the app's file tree on a
+The card for a command that needs you has been used inside the real
+Hermes Desktop app, with a real model, on a test rig. The New session
+and Open project buttons and the Machines page have been used there
+with a scripted model in place of a real one. So have the chip, the pane and the app's file tree on a
 computer's files. The app's own folder picker has not been seen on
 those files. Open project has not yet been used by a person on their
 own computer.

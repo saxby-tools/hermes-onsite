@@ -28,7 +28,7 @@ const SCREENS = {
   "chip-states": "The chip, in each state",
   "pane": "Hermes Desktop: the onsite pane",
   "approval": "Hermes Desktop",
-  "run-card": "Hermes Desktop",
+  "your-turn": "Hermes Desktop",
   "machines": "Hermes Desktop: Settings",
   "machine-form": "Hermes Desktop: Settings",
 };
