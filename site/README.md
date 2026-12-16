@@ -184,7 +184,7 @@ a `poster`, a picture beside it:
   "file": "05-run.mp4",
   "poster": "05-run.png",
   "alt": "A command runs on the laptop and passes.",
-  "caption": "A run card, start to finish."
+  "caption": "A command, start to finish."
 }
 ```
 
