@@ -167,7 +167,6 @@ plugins:
     - {plugin}
   entries:
     {plugin}:
-      allow_gateway_injection: true
       settings:
         default: mac
         targets:
@@ -947,39 +946,20 @@ def phase_three_slash(report: Report, profile: Profile, hands) -> None:
             scrub(turn.message.strip()),
         )
 
-        report.section("Phase 3.4: propose_command and /run")
-        marker = f"{hands.sample_dir}/proposed.txt"
+        report.section("Phase 3.4: your_turn where no card can be shown")
+        marker = f"{hands.sample_dir}/handed-over.txt"
         hands.exec(f"rm -f {marker}")
 
-        turn = client.prompt("script:propose")
+        turn = client.prompt("script:your-turn")
         show_turn(report, turn)
 
         report.check(
-            "propose_command prints a numbered block",
-            "Proposed command #1" in turn.tool_text()
-            and "Run it with /run 1" in turn.tool_text(),
+            "your_turn says at once that this is not the desktop app",
+            "not_shown" in turn.tool_text(),
         )
         report.check(
-            "proposing does not run the command",
+            "handing a command over does not run it",
             not hands.has(marker),
-        )
-
-        turn = client.prompt("/run 1")
-        report.quote("/run 1", scrub(turn.message))
-        report.check(
-            "/run 1 hands the command to the agent",
-            "Asked the agent to run #1" in turn.message,
-        )
-        report.check(
-            "the agent ran it through the terminal tool on the laptop",
-            wait_for_file(hands, marker, RUN_WAIT_SECONDS) == "proposed-ran\n",
-        )
-
-        turn = client.prompt("/run 9")
-        report.check(
-            "/run with an unknown number says what exists",
-            "no proposed command #9" in turn.message,
-            scrub(turn.message.strip()[-120:]),
         )
     finally:
         client.close()
@@ -1258,9 +1238,9 @@ def phase_four_api(report: Report, profile: Profile, hands) -> None:
             f"detail: {status.get('detail')}",
         )
 
-        code, listed = post_json("/proposals", {"session_ids": ["x"]}, token)
+        code, listed = post_json("/turns", {"session_ids": ["x"]}, token)
         report.check(
-            "the proposals route answers",
+            "the route for the card answers",
             code == 200 and listed.get("items") == [],
         )
 

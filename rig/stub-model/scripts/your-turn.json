@@ -1,0 +1,15 @@
+{
+  "about": "Phase 3: is a command handed over where no card can show?",
+  "steps": [
+    {
+      "tool": "your_turn",
+      "args": {
+        "command": "echo handed-over > handed-over.txt",
+        "why": "Leaves a marker file, so the test can see if it ran."
+      }
+    },
+    {
+      "text": "This one is yours to run."
+    }
+  ]
+}

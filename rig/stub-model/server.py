@@ -39,14 +39,6 @@ SCRIPT_NAME_RE = re.compile(r"script:([a-z0-9][a-z0-9-]*)")
 # extraction). They get this fixed reply so they never consume a step.
 NO_TOOLS_REPLY = "ok"
 
-# `/run N` hands the agent a message that asks it to run a command
-# from a code fence. A real model would comply. The stub does the
-# same, so the round trip can be tested. The fence carries a tag, and
-# is longer than three backticks when the command holds some.
-RUN_REQUEST_RE = re.compile(
-    r"Run proposed command #\d+ now.*?(`{3,})[a-z]*\n(.*?)\n\1",
-    re.DOTALL,
-)
 NO_SCRIPT_REPLY = "No script named. Say `script:<name>`."
 SCRIPT_DONE_REPLY = "Script finished."
 
@@ -107,37 +99,11 @@ def load_script(scripts_dir: Path, name: str) -> list | None:
     return json.loads(path.read_text())["steps"]
 
 
-def find_run_request(messages: list) -> str | None:
-    index = find_last_user_index(messages)
-
-    if index < 0:
-        return None
-
-    match = RUN_REQUEST_RE.search(message_text(messages[index]))
-
-    if match is None:
-        return None
-
-    return match.group(2)
-
-
-def pick_run_step(command: str, messages: list) -> dict:
-    if count_tool_results(messages) > 0:
-        return {"text": SCRIPT_DONE_REPLY}
-
-    return {"tool": "terminal", "args": {"command": command}}
-
-
 def pick_step(scripts_dir: Path, body: dict) -> dict:
     messages = body.get("messages") or []
 
     if not body.get("tools"):
         return {"text": NO_TOOLS_REPLY}
-
-    command = find_run_request(messages)
-
-    if command is not None:
-        return pick_run_step(command, messages)
 
     name = find_script_name(messages)
 
