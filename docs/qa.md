@@ -53,10 +53,6 @@ hermes -p test onsite init --ssh laptop=you@laptop.example --local mac --apply
 hermes -p test config set terminal.backend onsite
 ```
 
-```bash
-hermes -p test config set plugins.entries.onsite.allow_gateway_injection true
-```
-
 The journeys work in a folder on the laptop, here `~/Development`.
 Use one that exists there and put its name in.
 
@@ -230,20 +226,11 @@ ssh you@laptop.example 'cat ~/Development/onsite-qa.txt'
 - [ ] Ask it to search the folder for a word in that file. It finds
       it.
 
-## 6. Proposed commands and `/run`
+## 6. A command that needs you, outside the app
 
-- [ ] Ask: "Propose a command that lists this folder. Do not run it."
-      The agent replies with a numbered command and runs nothing.
-      The command is in a code block with no dollar sign in front,
-      so a copy takes the command alone.
-- [ ] Type `/run 1`. The agent runs it with the terminal tool, and
-      any approval prompt still applies.
-- [ ] `/run 9` says "There is no proposed command #9." and lists the
-      numbers it knows.
-- [ ] If `/run 1` answers that this client does not let a plugin hand
-      the agent a message, the fourth command of "Before you start"
-      was not run for this profile. Run it and try again. No restart
-      should be needed. Note it if one is.
+- [ ] In the CLI, ask: "Hand me `ssh-keygen -y -f ~/.ssh/id_ed25519`
+      to finish." No card can be shown there. The agent gives you the
+      command to run yourself and does not run it.
 
 ## 7. Hermes Desktop
 
@@ -312,52 +299,38 @@ On the laptop, in the desktop app, connected to the gateway.
       folder and the reason above the list of machines.
 - [ ] In Capabilities, then Plugins, the card for the desktop part
       is named `onsite-desktop`. Note the name if it differs.
-- [ ] Start a session with the pane's New session, or with the
-      app's own. Ask the agent to propose a command. A run card
-      appears in the transcript with Run and Copy buttons, and the
-      same command in the pane. Under the card is one line, "Or type
-      `/run 1`." The command is not written out a second time. Seen
-      on a test rig, with a scripted model that repeats the lines
-      the tool gives it. **Not yet with a real model**, which has to
-      copy one line from the tool's answer for the card to show. A
-      session started before Nov. 30 shows a numbered block and no
-      card: start a new one.
-- [ ] Click Run. The button reads "Sent", a message from you
-      appears in the chat that starts "Run proposed command", and
-      the command runs after any approval. Click Copy and paste: it
-      is the exact command, with no dollar sign.
-- [ ] After the run, the row that reads "Ran" and the command
-      opens by itself and shows what the command printed. It is
-      still open when the reply ends. Click it and it closes, and
-      stays closed. Seen on a test rig.
-- [ ] The reply is a line or two that says whether the command
-      worked. It does not print the output again, gives no exit
-      code of 0 and names no folder.
-- [ ] Ask for a proposed `date` and click Run. The row shows
-      `exit 0` and no date: Hermes hides an output of one line.
-      The reply quotes the date in a code block. **Not yet seen
-      with a real model.**
-- [ ] Ask for a proposed `ls -la /no/such/folder` and click Run.
-      The row shows `exit 2` and none of the error, because the
-      error is one line. The reply quotes it in a code block.
-- [ ] Ask for a proposed `sudo -k && sudo whoami` and click Run.
-      Where `sudo` on the target needs a password, Hermes' own
-      dialog, "Administrator password", shows the command. Click
-      Cancel. The command fails and the reply says so. Seen on a
-      test rig. Where `sudo` needs no password, Hermes asks
-      nothing and the command prints `root`.
-- [ ] Type `/run` with a number instead of clicking Run. The
-      command runs and the row stays closed: only the button opens
-      it.
-- [ ] Reload the app with the card in view. Its button still reads
-      "Sent".
-- [ ] On the host, turn the `/run` setting off: the fourth command of
-      "Before you start" with `false` in place of `true`. Ask for
-      another proposed command and click Run. It works as before:
-      the button needs no setting. Type `/run` with the next
-      command's number instead: it answers that this client does not
-      let a plugin hand the agent a message. Turn the setting back
-      on. Seen on a test rig.
+- [ ] On the laptop, put this in `ask.sh` in the project folder:
+
+```bash
+printf 'stty -echo; printf "Test token: "; read -r t; stty echo; echo; echo "Got ${#t} letters."\n' > ask.sh
+```
+
+- [ ] Start a session there and ask the agent to run `sh ask.sh`. A
+      card opens above the message box with that command, the
+      laptop's name and the folder. Nothing has run yet.
+- [ ] Click Start. The box under "Test token:" is ready to type in.
+      Type made-up letters: they show as dots. Press Return. The card
+      says how many letters it got, and not what they were.
+- [ ] Click Continue. The agent says the command worked and that it
+      was not shown the output. The pane lists it under "Your turns"
+      as "done".
+- [ ] Ask again, and tick "Show the agent what it printed" before
+      Continue. This time the agent knows the number of letters.
+- [ ] Ask again and click Skip. The card goes, nothing runs, and the
+      agent asks what you want.
+- [ ] Ask again, click Start and then Stop. The button reads
+      "Continue (you stopped it)", and the agent knows it was you.
+- [ ] Ask again, click Start and wait seven minutes. The agent says
+      it is still waiting on you and ends its turn. Type the answer
+      and click Continue: a message from you appears in the chat, and
+      the agent carries on.
+- [ ] Put the laptop to sleep with a card open and click Start. A
+      note says it is not answering and may be asleep. The card
+      stays. Wake it and click Start: it runs.
+- [ ] Ask the agent to run `sudo -k && sudo whoami`. Where `sudo`
+      needs a password, no card opens. Hermes' own window,
+      "Administrator password", shows the command. Click Cancel: the
+      command fails and the agent says so.
 - [ ] Open Settings, then Plugins, then Onsite. It is one page with
       nothing under it in the list on the left. Both machines are
       listed with Edit and Remove buttons. One is marked "default",
