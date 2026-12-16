@@ -47,10 +47,6 @@ hermes config set terminal.backend onsite
 ```
 
 ```bash
-hermes config set plugins.entries.onsite.allow_gateway_injection true
-```
-
-```bash
 hermes onsite status
 ```
 
@@ -58,9 +54,7 @@ The first names your computers. `laptop` and `mac` are names you
 choose, for your computer and for the server. `you@laptop.example`
 is what you would type after `ssh`. Leave off `--apply` to see the
 settings without writing them. The second turns onsite on for new
-sessions. The third is for commands the agent proposes and waits
-on: it lets `/run`, typed in the chat, hand one to the agent. The
-Run button in the desktop app works without it. The fourth should
+sessions. The third should
 show each computer as `up`.
 
 In Hermes Desktop the first two need no command and no way in to the
