@@ -2021,6 +2021,52 @@ pane's icons and type, "themable/inheritable".
   offered both Hermes' route and onsite. The six screenshots are of
   the 0.23 app and no longer show what a reader has.
 
+### 74. "Your turn" takes the place of Run
+
+- **His call.** Dec. 15. He asked whether proposed commands were
+  real help or something he had been trying to force. The answer was
+  that Run was a second way to say yes. Hermes' approval prompt
+  already stops a risky command, and `clarify` already asks a
+  question. He said to replace them.
+- **What was missing.** A command that stops and asks the person for
+  something: a login, a token, a passphrase. The agent's terminal
+  cannot answer, and the person had no place to type.
+- **What it is.** The agent calls `your_turn` and waits. A card opens
+  above the message box. The person presses Start, types, and presses
+  Continue. The agent gets the exit code, and what was printed only
+  if the person ticks a box.
+- **What went.** `propose_command`, `/run`, the Run and Copy cards,
+  the code that opened the app's "Ran" row, and
+  `allow_gateway_injection`. That row code was the plugin's only use
+  of the app's own markup, and Hermes' validator no longer warns
+  about it. Entries 29, 30, 70 and 72 are history now.
+- **The server opens the terminal.** On itself, or over the same SSH
+  a session uses. The other way was the app's own terminal, which is
+  not a documented part of the SDK and only reaches the computer the
+  app is on. The price: what a person types passes through the
+  server, as it does with Hermes' own `sudo` window. It is not saved
+  and not logged, and the app's plugin log never sees it.
+- **Administrator commands.** A plain `sudo` gets Hermes' own
+  window. A script that runs `sudo` inside gets the card. The text
+  for the model says "administrator" and not `sudo`: Hermes' scanner
+  reads the bare word, even in a sentence, as a plugin that uses it,
+  and would ask every person who installs to confirm.
+- **Finding the tool.** Hermes 1.0 hides a plugin's tools until the
+  model searches. A search finds nothing if one of its words is in no
+  tool. Models searched for "interactive" and "prompt", so the
+  description has both, and the prompt section names the tool.
+- **Stop is not a failure.** The first try said "it failed: 255"
+  after a person pressed Stop. The card and the agent now hear that
+  the person stopped it.
+- **A subagent gets no card.** Nobody sees its chat. It is told to
+  put the command in its report. With a real model the subagent
+  reported that the login needs a person and did not ask for a card,
+  so that refusal has been seen in tests only.
+- **Seen.** The README's "What is tested" has the list.
+- **Not seen.** The card in the 0.23.2 app, on a person's own
+  computer, or from a macOS server in the app. `seat.py` itself was
+  run on macOS.
+
 ## Open decisions from the brief
 
 | # | Decision | What the build did |
