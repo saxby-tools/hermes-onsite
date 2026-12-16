@@ -44,7 +44,7 @@ Site: <https://saxby-tools.github.io/hermes-onsite/>
 | Ask before risky steps, in the app you are using | Yes, for the server | Yes, the same prompt |
 | Show where the work is happening | No | A chip and a pane in the desktop app |
 | Browse your computer's files and start work in a folder | No | Its real files, in the app's own file tree. "Open project" in the pane picks a folder on your computer. Both seen in the real app on a test rig |
-| Run a proposed command with one click | No | Run cards. Seen in the real app on a test rig, with a scripted model that repeats the tool's own lines |
+| Finish a command that asks for a login or a token | No | A card in the desktop app, where you type it. Seen in the real app on a test rig, with a real model |
 | Use the tools on your computer | No | MCP servers run there |
 | See and use your computer's screen | The server's screen only | Yes, by two routes. Narrowly tested |
 | Offer a settings screen | No | One page: turn onsite on, add computers, have the server make a key. Seen in the real app on a test rig |
@@ -400,19 +400,7 @@ change:
 hermes config set terminal.backend onsite
 ```
 
-**3. Let `/run` work.** The agent can propose a command and wait.
-The Run button in the desktop app then asks it to go ahead, and needs
-nothing set: your click sends the request as your own message. `/run`
-typed in the app or the TUI is different. There the plugin puts the
-request into the chat, and Hermes keeps a plugin from doing that
-until you allow it. Without this, a typed `/run` only tells you to
-ask the agent yourself:
-
-```bash
-hermes config set plugins.entries.onsite.allow_gateway_injection true
-```
-
-**4. Check it.**
+**3. Check it.**
 
 ```bash
 hermes onsite status
@@ -425,7 +413,7 @@ SSH's own reason. Fix that first: the `ssh` check under
 [Requirements](#requirements) must pass. If step 2 was missed, the
 first line says onsite is set up but turned off.
 
-**5. Try it.** The laptop must read `up` in step 4. Open a folder
+**4. Try it.** The laptop must read `up` in step 3. Open a folder
 that is on the laptop. Use one that exists there:
 
 ```bash
@@ -441,7 +429,7 @@ say that `sshfs` is missing, with the line that installs it. In
 Hermes Desktop the pane does the same with a click. The
 [guide](docs/guide.md) shows it.
 
-After the first four steps, `config.yaml` holds these keys. The
+After the first three steps, `config.yaml` holds these keys. The
 order may differ, and Hermes keeps others of its own beside them:
 
 ```yaml
@@ -453,7 +441,6 @@ plugins:
     - onsite
   entries:
     onsite:
-      allow_gateway_injection: true
       settings:
         default: mac
         targets:
@@ -824,14 +811,34 @@ password. Neither has been tried on a Mac. See
 | See where tools run | `/onsite`, or `hermes onsite status` | A chip on the right of the status bar. |
 | Move this session | `/onsite <target>`, back with `/onsite auto`. The agent is told with your next message. | Same, typed in the chat. |
 | Approve a risky command | Hermes' own prompt | Hermes' own prompt. |
-| Run a command the agent proposed | `/run <number>` | Run and Copy buttons, in a pane and in the transcript. |
+| Finish a command that asks you for something | Not here. The agent gives you the command to run yourself | A card above the message box. |
 | Open a folder on a machine | `hermes onsite open laptop:~/work`, then start `hermes` in the folder it prints | "Open project" under the machine in the pane, then pick the folder. "New session" opens its start folder. |
 | Add or change a machine | Edit `config.yaml`. `hermes onsite init` is for the first set-up: it rewrites the whole list | Settings, Plugins, Onsite, then Machines. |
 | Test a machine | `hermes onsite status` | "Test connection" in the machine's form. |
 
-The agent has a tool, `propose_command`. It saves a command with a
-number and runs nothing. `/run N` then asks the agent to run it with
-the terminal tool, so the approval prompt still applies.
+### When a command needs you
+
+Some commands stop and ask for something only you have: a login, a
+token, a passphrase, a one-time code. The agent has no way to answer,
+so it has a tool, `your_turn`, that hands the command to you.
+
+In Hermes Desktop a card opens above the message box with the exact
+command, the computer and the folder. Nothing runs until you press
+Start. You type your answer in the card, and it is hidden when the
+command asks for a secret. When the command is over, Continue gives
+the agent the exit code. It sees what was printed only if you tick
+"Show the agent what it printed". Skip and Stop are there too.
+
+The agent waits for about six minutes. If you take longer, the card
+stays, and Continue tells the agent with a message from you.
+
+What you type goes through the server to the computer, the same way a
+password typed into Hermes' own `sudo` question does. onsite does not
+save it or log it. The agent is never given it, unless the command
+prints it and you tick the box.
+
+A plain `sudo` command needs no card. Hermes asks for that password
+itself. A script that runs `sudo` on the inside does need one.
 
 ## When a target is down
 
@@ -913,9 +920,9 @@ logs in to every SSH target, to draw the list.
 
 It files each target's host key on first contact: in your
 `known_hosts`, or in the file a target's `known_hosts` setting
-names. It writes three small files under `plugin-data/onsite/` in
+names. It writes a few small files under `plugin-data/onsite/` in
 the profile's Hermes home: which target each session is pinned to,
-each session's folder, and the commands the agent has proposed. One
+each session's folder, and the commands it has handed to you. One
 small state file per mount is there too, in `mount-state/`. A key
 you ask for on the Onsite page is in `keys/` there, two files to a
 machine, and the private one can be read by Hermes' account alone.
@@ -944,22 +951,23 @@ nowhere else. It sends no telemetry and calls no other service.
 It does not update itself.
 
 **Inside Hermes.** It registers a terminal backend, one tool
-(`propose_command`), two hooks, two slash commands, one CLI command
+(`your_turn`), three hooks, one slash command, one CLI command
 and one section of the system prompt. The section tells the agent
 which machine the session runs on. One hook runs before each tool
 call. It can refuse an MCP tool that belongs to another machine; it
 never approves anything. The other runs before each turn. After
 `/onsite` moves a session, it adds one note to your next message
-that tells the agent which machine its tools now run on. `/run` puts
-a message into the chat for the agent. In the TUI and the desktop
-app that needs `allow_gateway_injection: true`. The app's Run button
-puts nothing there itself: it asks the plugin for the words and
-sends them as your own message. It serves 12 routes to the desktop
+that tells the agent which machine its tools now run on. The third
+notes which chats belong to a subagent, because nobody would see a
+card there. The plugin serves 16 routes to the desktop
 app under `/api/plugins/onsite/`. Two write the plugin's own
 settings, one names the profile's terminal backend and one makes a
 key on the server. Two mount a target's disk, and one of those lists
-the folders in a folder there. The desktop half adds a status chip, a
-pane, a run card and one settings page. Once linked and selected, the
+the folders in a folder there. Seven are for the card: one lists the
+commands handed to you, one starts the command you pressed Start on,
+and one passes it what you type. The desktop half adds a status chip,
+a pane, a card above the message box and one settings page. If the
+agent has stopped waiting, Continue sends it a message as you. Once linked and selected, the
 screen backend is one more thing Hermes loads.
 
 **Private Hermes code.** It imports Hermes modules that are not
@@ -1009,7 +1017,7 @@ use.
 | Where a chat starts | Your home folder | The project folder you open |
 | Your computer's files in the app's file tree | No | Yes |
 | More than one computer, picked by folder | One for each chat | Yes |
-| Run cards for proposed commands | No | Yes |
+| A card for a command that asks you for something | No | Yes |
 | MCP servers on your computer | No | Yes |
 
 Both can be on at once, and Hermes turns its own on for each agent
@@ -1091,18 +1099,31 @@ Read these before trusting it with real work.
 | --- | --- | --- | --- |
 | 1 | Routing, file tools, approvals | 18 | Pass |
 | 2 | A stopped, a frozen and a returning target | 20 | Pass |
-| 3 | `/onsite`, `/run`, `hermes onsite status` and `init`, CLI and TUI | 31 | Pass |
+| 3 | `/onsite`, `your_turn` outside the app, `hermes onsite status` and `init`, CLI and TUI | 28 | Pass |
 | 4 | Routes for status, machines and a mounted disk; desktop plugin logic | 17 | Pass |
 | Share | A target's screen through screen sharing, with no Hermes session: link, pixels, typing, a drag, each button | 8 | Pass |
 | Screen | A target's screen through a Hermes session and its approval prompt: look, deny, approve | 10 | Pass, by Hermes' driver and again by screen sharing |
 | 5 | A person at the real clients | 0 | Not run |
 
-Phases 1 to 4 pass twice: against a container on the host, 86
-checks, and against a real Linux laptop over a real network. The
-laptop run adds three checks of the sleep lock, for 89 in all. The
+Phases 1 to 4 last ran on Dec. 15, inside Hermes' own images of
+1.0.4 and 0.23.2, against a container that stands in for the laptop.
+Two of phase 4's checks run the desktop tests, which need React. The
+images have none, so those ran on a Mac.
+
+Before that day the same phases passed against a real Linux laptop
+over a real network, with three more checks of the sleep lock. The
 two screen phases run on a container with its own desktop. The output
-of each run is in [rig/results/](rig/results/). The laptop's files
-start with `real-`.
+of those runs is in [rig/results/](rig/results/), and the laptop's
+files start with `real-`. They are older than the card, so phase 3
+there still names the tool it replaced.
+
+The card was used in the real Hermes Desktop 1.0.4 app on Dec. 15,
+with a real model and a container for the laptop: a login, an
+installer that runs `sudo` inside, Skip, Stop, a laptop that stopped
+answering, an answer after the agent had given up, and a command on
+the server itself. What was typed was looked for on the server's disk
+and in the app's files, and was in neither. The login also ran
+against a 0.23.2 server.
 
 The screen phase goes through the Hermes gateway. On Nov. 27 it
 passed twice on the rig's own desktop: with Hermes' driver, and for
@@ -1127,13 +1148,13 @@ Not yet tested by anyone:
   the desktop app and an editor. The prompt has been answered both
   ways in the real desktop app, for a command a scripted model
   asked for.
-- The app's own folder picker on a mounted disk. The run card, the
+- The app's own folder picker on a mounted disk. The card, the
   "New session" and "Open project" buttons, the Onsite settings page
   and the app's file tree have been used inside the real Hermes
   Desktop app, on a test rig with a Linux server in Hermes' own
-  Docker image. "Open project" and the Run button with no setting
-  have not been used by a person on their own computer, or against a
-  macOS server. Nothing has been tried on Hermes Desktop 0.23.4 by
+  Docker image. "Open project" and the card have not been used by a
+  person on their own computer, or against a macOS server. The card
+  has not been seen in the 0.23.2 app. Nothing has been tried on Hermes Desktop 0.23.4 by
   this build.
 - A macOS machine as an SSH target, and `caffeinate`.
 - `hermes plugins install` into a profile on a real server, and the
@@ -1241,16 +1262,17 @@ onsite/              the plugin: all that an install puts on a host
                      the right machine, a note after a move
   moves.py           a session's move, held until its agent is told
   pins.py            the target each session is pinned to
-  proposals.py       the commands the agent has proposed
-  store.py           the small files those two are kept in
-  commands.py        /onsite, /run, hermes onsite
-  tools.py           propose_command
+  turns.py           the commands the agent handed to the user
+  seat.py            the terminal such a command runs in
+  store.py           the small files those are kept in
+  commands.py        /onsite, hermes onsite
+  tools.py           your_turn
   prompt.py          the per-session note in the system prompt
   messages.py        most of the text shown to a person or the model
   wizard.py          hermes onsite init
   api.py             what the desktop half is told and may change
   dashboard/         the HTTP routes Hermes mounts
-  desktop/plugin.js  chip, pane, run card, new session, Machines
+  desktop/plugin.js  chip, pane, card, new session, Machines
 tests/               unit tests
 rig/                 the end-to-end rig and its saved results
 docs/                the design page, brand files, QA journeys, drafts
