@@ -20,11 +20,6 @@
     "caption": "A risky command stops at Hermes' own question before it runs on the laptop."
   },
   {
-    "file": "04-run-card.png",
-    "alt": "A card in the chat reads Proposed command number 1, git push origin main, with Run and Copy buttons. The same command is listed in the pane.",
-    "caption": "A command the agent proposes waits for you, with Run and Copy."
-  },
-  {
     "file": "05-machines.png",
     "alt": "The Onsite page in Settings. A row picks the profile. A box says onsite is on for this profile, with a Turn off button. Two machines are listed, laptop and server, and server is marked default. Below them a form for a new machine named desk has a red Address field that reads: Give its address.",
     "caption": "One settings page: pick the profile, turn onsite on and add computers. A field that is missing says so."
