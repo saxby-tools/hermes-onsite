@@ -169,7 +169,7 @@ test("a film shows its poster and loads nothing until played",
       file: "04-run.mp4",
       poster: "04-run.png",
       alt: "A command runs and passes.",
-      caption: "A run card, start to finish.",
+      caption: "A command, start to finish.",
     };
     const folder = folderOf(context, [film], ["04-run.mp4", "04-run.png"]);
     const html = draw({ from: folder });
